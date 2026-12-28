@@ -208,6 +208,9 @@ export class EphemeralChatView {
     if (this.volatile.length > MAX_RENDERED_LINES) this.volatile.shift();
 
     if (this.logEl) {
+      if (typeof document !== "undefined") {
+        document.getElementById?.("chatEmptyState")?.classList?.add("hidden");
+      }
       const line = document.createElement("div");
       const isSelf = kind.startsWith("self");
       const isPlaintext = kind.endsWith("-plaintext");
@@ -282,7 +285,10 @@ export class EphemeralChatView {
     if (this.logEl) this.logEl.replaceChildren();
     if (this.telemetryEl) this.telemetryEl.replaceChildren();
     if (this.telemetryPillEl) {
-      this.telemetryPillEl.textContent = "PURGED // VOLATILE RAM WIPED";
+      this.telemetryPillEl.textContent = "Wiped · RAM cleared";
+    }
+    if (typeof document !== "undefined") {
+      document.getElementById?.("chatEmptyState")?.classList?.remove("hidden");
     }
   }
 }
@@ -314,9 +320,9 @@ export function renderParticipantPresence(
   if (elements.peerCardStatus) {
     elements.peerCardStatus.textContent = isConnected
       ? encrypted
-        ? "Connected · encrypted"
-        : "Connected · securing link"
-      : "Waiting for someone to join";
+        ? "Connected · AES-256-GCM"
+        : "Connected · exchanging keys"
+      : "Waiting for peer to join";
   }
   if (elements.peerCardTag) {
     elements.peerCardTag.textContent = encrypted
@@ -332,9 +338,9 @@ export function renderParticipantPresence(
   if (elements.localCardRole) {
     elements.localCardRole.textContent = isConnected
       ? encrypted
-        ? "Secure chat is ready"
-        : "Establishing secure chat"
-      : "Waiting for a peer";
+        ? "Encrypted chat active"
+        : "Securing connection"
+      : "Waiting for peer";
   }
   if (elements.localRoleTag) {
     elements.localRoleTag.textContent = elements.isHost ? "Host" : "Guest";
@@ -361,12 +367,12 @@ export function renderRemoteState(fallbackEl, stream, connectionState = null) {
     fallbackEl.classList.remove("hidden");
     fallbackEl.closest(".video-primary")?.classList.add("has-remote");
     const titleEl = fallbackEl.querySelector(".fallback-title");
-    if (titleEl) titleEl.textContent = "PEER LINKED // AUDIO ONLY";
+    if (titleEl) titleEl.textContent = "Peer connected · Audio only";
   } else {
     fallbackEl.classList.remove("hidden");
     fallbackEl.closest(".video-primary")?.classList.remove("has-remote");
     const titleEl = fallbackEl.querySelector(".fallback-title");
-    if (titleEl) titleEl.textContent = "AWAITING SECURE PEER LINK";
+    if (titleEl) titleEl.textContent = "Waiting for peer to connect";
   }
 }
 
@@ -533,20 +539,20 @@ export function renderObliteratedScreen() {
 
       const eyebrow = document.createElement("span");
       eyebrow.className = "lockout-eyebrow";
-      eyebrow.textContent = "HARD SECURITY KILL-SWITCH";
+      eyebrow.textContent = "Emergency wipe";
 
       const title = document.createElement("h1");
       title.className = "lockout-title";
-      title.textContent = "SESSION OBLITERATED";
+      title.textContent = "Session wiped";
 
       const desc = document.createElement("p");
       desc.className = "lockout-desc";
       desc.textContent =
-        "RAM buffers zeroized. WebRTC peer connections severed. Camera & mic hardware released. All volatile state purged.";
+        "Memory buffers cleared, peer connection closed, camera and microphone released, and encryption keys erased.";
 
       const badge = document.createElement("div");
       badge.className = "lockout-badge";
-      badge.textContent = "ZERO TRACES RETAINED // LOCKOUT ACTIVE";
+      badge.textContent = "Volatile state cleared · Zero traces saved";
 
       if (typeof box.append === "function") {
         box.append(icon, eyebrow, title, desc, badge);
@@ -588,11 +594,11 @@ import { scanForPeers, connectGatt, checkSupport, disconnect as bleDisconnect } 
 
 /** Canonical radar state machine values. */
 export const BLE_RADAR_STATES = {
-  IDLE: "Idle",
+  IDLE: "Ready",
   SCANNING: "Scanning",
   PAIRING: "Pairing",
   CONNECTED: "Connected",
-  FAILED: "Scan Failed",
+  FAILED: "Scan failed",
 };
 
 /**
@@ -634,9 +640,9 @@ export class BleRadarView {
             <div class="radar-sweep"></div>
           </div>
           <div class="radar-state-label" data-role="state">${this.state}</div>
-          <div class="radar-hint" data-role="hint">Tap a device in the chooser to pair</div>
+          <div class="radar-hint" data-role="hint">Select a nearby Ghost-Stream device to pair</div>
           <div class="radar-peer" data-role="peer"></div>
-          <button class="radar-close" data-role="close" type="button">ABORT SCAN</button>
+          <button class="radar-close" data-role="close" type="button">Cancel scan</button>
         </div>
       </div>`;
     this.panel = this.overlay.querySelector(".radar-glass");
@@ -667,8 +673,8 @@ export class BleRadarView {
         next === BLE_RADAR_STATES.CONNECTED && this.peerName
           ? `📡 ${this.peerName}`
           : next === BLE_RADAR_STATES.FAILED
-            ? "📡 RETRY RADAR"
-            : "📡 BLE RADAR";
+            ? "📡 Retry nearby"
+            : "📡 Nearby";
     }
   }
 
@@ -693,10 +699,10 @@ export class BleRadarView {
       return;
     }
 
-    this._open(BLE_RADAR_STATES.SCANNING, "Pick a Ghost-Stream peer in the chooser…");
+    this._open(BLE_RADAR_STATES.SCANNING, "Select a nearby Ghost-Stream peer...");
     try {
       const device = await scanForPeers();
-      this.setState(BLE_RADAR_STATES.PAIRING, `Handshaking with ${device.name ?? "peer"}…`);
+      this.setState(BLE_RADAR_STATES.PAIRING, `Pairing with ${device.name ?? "peer"}...`);
       this._renderPeer(device.name ?? "(unnamed peer)");
       await connectGatt(device, {
         onDisconnect: () => {
@@ -707,7 +713,7 @@ export class BleRadarView {
       });
       this.peerName = device.name ?? "(unnamed peer)";
       this._showPeerBadge(this.peerName);
-      this.setState(BLE_RADAR_STATES.CONNECTED, "GATT link established — offline signaling active");
+      this.setState(BLE_RADAR_STATES.CONNECTED, "Bluetooth link active · offline signaling ready");
       setTimeout(() => this._close(), 1200);
     } catch (err) {
       const msg = String(err?.message ?? err);
@@ -717,9 +723,9 @@ export class BleRadarView {
         return;
       }
       const friendly = {
-        BLE_CONNECT_UNREACHABLE: "Peer unreachable — moved out of range?",
-        BLE_PROFILE_MISSING: "Peer lacks the Ghost-Stream GATT profile (FFE0/FFE1)",
-        BLE_ACCESS_DENIED: "Pairing denied — approve the bond on the peer device",
+        BLE_CONNECT_UNREACHABLE: "Peer out of range or moved away",
+        BLE_PROFILE_MISSING: "Device is missing the Ghost-Stream Bluetooth service",
+        BLE_ACCESS_DENIED: "Pairing declined — accept the prompt on the other device",
         BLE_NO_GATT_SERVER: "Device not bondable — try another peripheral",
         BLE_NO_WRITABLE_CHAR: "Peer exposes no writable characteristic",
       }[msg];
@@ -816,21 +822,21 @@ export class QrAnswerScannerView {
       throw new Error("SCANNER_NO_WEBRTC — no WebRTC manager bound.");
     }
 
-    this._setStatus("Starting camera…");
+    this._setStatus("Starting camera...");
     this.scanner = new QrCameraScanner(this.videoEl, {
       signal,
       timeoutMs: 90_000,
       sampleHz: 10,
       onProgress: ({ got, total }) =>
-        this._setStatus(`Reading peer frames… ${got}/${total}`),
+        this._setStatus(`Reading QR frames (${got}/${total})...`),
     });
 
     try {
       const sdp = await this.scanner.start("answer");
-      this._setStatus("Applying peer answer…");
+      this._setStatus("Completing handshake...");
       // Requirement 3: feed the decompressed SDP directly into WebRTC.
       await rtc.handleAnswer(sdp);
-      this._setStatus("Peer answer applied — handshake complete.");
+      this._setStatus("Handshake complete.");
       return sdp;
     } catch (err) {
       const msg = String(err?.message ?? err);
@@ -838,7 +844,7 @@ export class QrAnswerScannerView {
         QR_SCANNER_UNSUPPORTED: "This browser can't scan QR codes — try Chrome/Edge, or a jsQR-bundled build.",
         CAMERA_PERMISSION_DENIED: "Camera denied — grant access and retry.",
         CAMERA_NOT_FOUND: "No camera available on this device.",
-        QR_SCAN_TIMEOUT: "Timed out waiting for peer frames — re-display the QR sequence and retry.",
+        QR_SCAN_TIMEOUT: "QR scan timed out — hold the code steady and try again.",
         AbortError: "Scan cancelled.",
       }[err?.name === "AbortError" ? "AbortError" : msg.split(" ")[0]] ?? msg;
       this._setStatus(friendly);
@@ -861,4 +867,35 @@ export class QrAnswerScannerView {
   destroy() {
     this.cancel();
   }
+}
+
+/**
+ * Bind pointer-tracking spotlight variables (--mx, --my) to .gs-magic-card
+ * elements using a single delegated listener. Respects prefers-reduced-motion.
+ */
+export function bindMagicCards(root = typeof document !== "undefined" ? document : null) {
+  if (!root || typeof window === "undefined") return () => {};
+  if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) {
+    return () => {};
+  }
+  const onMove = (e) => {
+    const card = e.target?.closest?.(".gs-magic-card");
+    if (!card) return;
+    const r = card.getBoundingClientRect();
+    card.style.setProperty("--mx", `${e.clientX - r.left}px`);
+    card.style.setProperty("--my", `${e.clientY - r.top}px`);
+  };
+  const onLeave = (e) => {
+    const card = e.target?.closest?.(".gs-magic-card");
+    if (card) {
+      card.style.setProperty("--mx", "-999px");
+      card.style.setProperty("--my", "-999px");
+    }
+  };
+  root.addEventListener("pointermove", onMove, { passive: true });
+  root.addEventListener("pointerout", onLeave, { passive: true });
+  return () => {
+    root.removeEventListener("pointermove", onMove);
+    root.removeEventListener("pointerout", onLeave);
+  };
 }

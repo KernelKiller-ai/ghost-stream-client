@@ -489,7 +489,9 @@ export class WebRTCManager {
         }
       }
 
-      await this._flushPendingMessages(channel);
+      if (sessionCrypto.isReady) {
+        await this._flushPendingMessages(channel);
+      }
       this._startHeartbeat(channel);
     };
 
@@ -672,16 +674,13 @@ export class WebRTCManager {
       return true;
     }
 
+    if (packet.type === "chat" && !isEncrypted) return false;
+
     const entry = volatileBuffer.pushMessage({
       sender: packet.sender || "remote",
       text: packet.text ?? "",
       at: typeof packet.at === "number" ? packet.at : Date.now(),
-      kind:
-        packet.type === "chat"
-          ? isEncrypted
-            ? "peer"
-            : "peer-plaintext"
-          : "sys",
+      kind: packet.type === "chat" ? "peer" : "sys",
     });
 
     if (packet.type === "chat") this.onChatMessage?.(entry);
@@ -704,53 +703,56 @@ export class WebRTCManager {
       sender: opts.sender || this.signaling?.peerId || "anon",
       text: trimmed,
       at: Date.now(),
-      ...(opts.encryption ? { encryption: opts.encryption } : {}),
     };
 
-    const kind =
-      packet.encryption === "plaintext-fallback"
-        ? "self-plaintext"
-        : "self";
-
-    // 1. Channel is open and ready to transmit immediately
-    if (this.dataChannel && this.dataChannel.readyState === "open") {
+    // 1. Channel is open and ECDH session key is ready to transmit immediately
+    if (
+      this.dataChannel &&
+      this.dataChannel.readyState === "open" &&
+      sessionCrypto.isReady
+    ) {
       const sent = await this.sendPacket(packet);
       if (sent) {
         const entry = volatileBuffer.pushMessage({
           sender: packet.sender || "self",
           text: packet.text,
           at: packet.at,
-          kind,
+          kind: "self",
         });
         this.onChatMessage?.(entry);
         return true;
       }
     }
 
-    // 2. Channel is connecting, closed, or send was deferred: queue for auto-flush
+    // 2. Channel is connecting/closed or ECDH handshake pending: queue for auto-flush
     this._pendingMessages.push(packet);
-    console.warn("[webrtc] DataChannel connecting; message queued for auto-flush");
+    console.warn("[webrtc] DataChannel or E2EE not ready; message queued for auto-flush");
 
     // Render an optimistic local bubble into volatile buffer and UI
     const entry = volatileBuffer.pushMessage({
       sender: packet.sender || "self",
       text: packet.text,
       at: packet.at,
-      kind,
+      kind: "self",
     });
     this.onChatMessage?.(entry);
 
     return true;
   }
 
-  /** Drain queued chat messages through an open channel. */
+  /** Drain queued chat messages through an open channel once E2EE is ready. */
   async _flushPendingMessages(channel) {
     const targetChannel = channel || this.dataChannel;
     if (!targetChannel || targetChannel.readyState !== "open") return;
+    if (!sessionCrypto.isReady) return;
     if (this._flushingMessages) return;
     this._flushingMessages = true;
     try {
-      while (this._pendingMessages.length && targetChannel.readyState === "open") {
+      while (
+        this._pendingMessages.length &&
+        targetChannel.readyState === "open" &&
+        sessionCrypto.isReady
+      ) {
         const packet = this._pendingMessages[0];
         const sent = await this.sendPacket(packet);
         if (!sent) {
@@ -767,7 +769,9 @@ export class WebRTCManager {
   }
 
   flushPendingMessages() {
-    if (this.dataChannel?.readyState !== "open") return Promise.resolve();
+    if (this.dataChannel?.readyState !== "open" || !sessionCrypto.isReady) {
+      return Promise.resolve();
+    }
     return this._flushPendingMessages(this.dataChannel);
   }
 
@@ -830,28 +834,19 @@ export class WebRTCManager {
           // ALWAYS transmit crypto-handshake and crypto-handshake-reply as cleartext control frames
           wire = JSON.stringify({ p: packet, e: 0 });
         } else if (packet.type === "chat") {
-          if (
-            !sessionCrypto.isReady &&
-            packet.encryption !== "plaintext-fallback"
-          ) {
+          if (!sessionCrypto.isReady) {
             try {
               await sessionCrypto.whenReady(1500);
             } catch {
               /* timeout */
             }
           }
-          if (
-            sessionCrypto.isReady &&
-            packet.encryption !== "plaintext-fallback"
-          ) {
-            packet.encryption = "encrypted";
-            wire = await sealPacket(packet);
-          } else {
-            // Fallback to immediate transport with unencrypted tag rather than silently holding
-            packet.encryption = "plaintext-fallback";
-            wire = JSON.stringify({ p: packet, e: 0 });
-            console.warn("[webrtc] sending chat frame with plaintext-fallback tag");
+          if (!sessionCrypto.isReady) {
+            console.warn("[webrtc] chat packet dropped/deferred: session key not ready");
+            return false;
           }
+          packet.encryption = "encrypted";
+          wire = await sealPacket(packet);
         } else {
           wire = JSON.stringify({ p: packet, e: 0 });
         }

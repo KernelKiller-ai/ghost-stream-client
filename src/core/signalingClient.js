@@ -50,7 +50,7 @@ export function offlineSignalingUrl() {
 /** Render cloud relay endpoint (internet). */
 export function cloudSignalingUrl() {
   return ORIGIN_HOST === "localhost"
-    ? "ws://localhost:10000"
+    ? "ws://localhost:8787"
     : "wss://ghost-stream-backend.onrender.com";
 }
 
@@ -83,7 +83,7 @@ export function setTransportMode(mode) {
 export const SIGNALING_URL =
   import.meta.env?.VITE_SIGNALING_URL ||
   ((typeof window !== "undefined" ? window.location.hostname : "localhost") === "localhost"
-    ? "ws://localhost:10000"
+    ? "ws://localhost:8787"
     : "wss://ghost-stream-backend.onrender.com");
 
 export const DEFAULT_URL = SIGNALING_URL;

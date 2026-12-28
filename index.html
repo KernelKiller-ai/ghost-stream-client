@@ -7,15 +7,26 @@
     <meta name="color-scheme" content="dark" />
     <meta name="robots" content="noindex, nofollow, noarchive, nosnippet" />
     <meta
-      name="description"
-      content="GHOST-STREAM — Ephemeral RAM-Only Encrypted Peer Messaging & Tactical Uplink"
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' ws: wss: https:; object-src 'none'; base-uri 'self'; form-action 'self';"
     />
-    <title>Ghost-Stream // E2EE Ephemeral Messenger</title>
+    <meta
+      name="description"
+      content="Ghost-Stream: End-to-end encrypted peer messaging in volatile RAM. WebRTC P2P with ECDH P-256 and AES-256-GCM."
+    />
+    <meta property="og:title" content="Ghost-Stream · Encrypted RAM-Only Messenger" />
+    <meta
+      property="og:description"
+      content="End-to-end encrypted peer-to-peer messaging and video in volatile RAM. Zero server retention."
+    />
+    <meta property="og:type" content="website" />
+    <title>Ghost-Stream · Encrypted RAM-Only Messenger</title>
     <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+    <link rel="manifest" href="./manifest.json" />
     <link rel="stylesheet" href="./src/ui/styles.css" />
   </head>
   <body>
-    <div class="fx-overlay" aria-hidden="true"></div>
+    <div class="fx-overlay gs-ambient-dots" aria-hidden="true"></div>
     <div class="radar-overlay" id="radarOverlay" aria-hidden="true"></div>
 
     <div class="app-shell" id="shell">
@@ -26,14 +37,14 @@
             <span class="brand-mark" aria-hidden="true">g</span>
             <div class="brand-copy">
               <span class="brand-title">Ghost-Stream</span>
-              <span class="brand-subtitle">Private room · end-to-end encrypted</span>
+              <span class="brand-subtitle">End-to-end encrypted · RAM-only</span>
             </div>
           </div>
         </div>
 
         <div class="topbar-center">
           <div class="room-heading">
-            <span class="room-heading-title">Accountability room</span>
+            <span class="room-heading-title">Encrypted room</span>
             <span class="room-heading-members">
               <span class="avatar-stack" aria-hidden="true">
                 <span class="avatar avatar--you">Y</span>
@@ -42,9 +53,9 @@
               <span id="participantCount">Just you</span>
             </span>
           </div>
-          <button class="room-pill" id="copyRoom" type="button" aria-label="Copy room invite link" title="Click to copy room invite link">
-            <span class="room-pill-status"></span>
-            <span class="room-pill-label">LINK</span>
+          <button class="room-pill gs-magic-card" id="copyRoom" type="button" aria-label="Copy room invite link" title="Copy room invite link">
+            <span class="room-pill-status gs-live-dot"></span>
+            <span class="room-pill-label">INVITE</span>
             <code class="room-pill-code" id="roomCodeDisplay" data-room-code>----</code>
             <svg class="room-pill-icon" viewBox="0 0 24 24" aria-hidden="true">
               <rect x="8" y="8" width="12" height="12" rx="2"></rect>
@@ -56,13 +67,13 @@
         <div class="topbar-right">
           <!-- Room Action Buttons -->
           <div class="room-actions-group">
-            <div class="net-mode-toggle glass-panel" role="radiogroup" aria-label="Signaling transport" title="Cloud Relay uses the internet rendezvous server. Offline Hotspot talks to a LAN signaling server on port 10000 with direct P2P only.">
-              <button class="net-mode-btn" id="netModeCloud" type="button" role="radio" aria-checked="true" data-active="true" title="Render cloud relay (internet)">☁ CLOUD</button>
-              <button class="net-mode-btn" id="netModeOffline" type="button" role="radio" aria-checked="false" title="Offline hotspot — LAN signaling on ws://<host>:10000, direct host-candidate P2P only">📡 OFFLINE</button>
+            <div class="net-mode-toggle glass-panel" role="radiogroup" aria-label="Connection mode: Cloud Relay connects over the internet; Offline Hotspot connects directly on your local Wi-Fi (port 10000)." title="Connection mode: Cloud Relay connects over the internet; Offline Hotspot connects directly on your local Wi-Fi (port 10000).">
+              <button class="net-mode-btn" id="netModeCloud" type="button" role="radio" aria-checked="true" data-active="true" title="Internet signaling relay for remote peers">☁ Cloud</button>
+              <button class="net-mode-btn" id="netModeOffline" type="button" role="radio" aria-checked="false" title="Local Wi-Fi hotspot only (ws://<host>:10000), direct P2P">📡 Offline</button>
             </div>
-            <button class="header-btn" id="btnCreateRoom" type="button" title="Create a new secure room">NEW</button>
-            <button class="header-btn" id="btnJoinRoom" type="button" title="Join room by code or invite link">JOIN</button>
-            <button class="header-btn header-btn-icon" id="btnQr" type="button" disabled aria-label="Show room invite QR code" title="QR Invite Code">
+            <button class="header-btn header-btn-primary gs-shimmer-btn" id="btnCreateRoom" type="button" title="Create an encrypted room and get a shareable link">New room</button>
+            <button class="header-btn" id="btnJoinRoom" type="button" title="Join with a 6-digit code or invite link">Join room</button>
+            <button class="header-btn header-btn-icon" id="btnQr" type="button" disabled aria-label="Show 60-second single-use QR invite" title="Show 60-second single-use QR invite">
               <svg viewBox="0 0 24 24" aria-hidden="true">
                 <rect x="3" y="3" width="7" height="7"></rect>
                 <rect x="14" y="3" width="7" height="7"></rect>
@@ -73,9 +84,9 @@
                 <rect x="6" y="17" width="1" height="1"></rect>
               </svg>
             </button>
-            <button class="header-btn header-btn-radar" id="btnBleRadar" type="button" data-radar-state="idle" title="Offline BLE Radar: discover nearby peers via Bluetooth">📡 BLE RADAR</button>
-            <button class="header-btn header-btn-toggle" id="btnAutoClear" type="button" data-active="true" aria-pressed="true" title="Auto-authorize peer links without manual prompt">
-              AUTO: ON
+            <button class="header-btn header-btn-radar" id="btnBleRadar" type="button" data-radar-state="idle" title="Discover nearby peers over Bluetooth (BLE)">📡 Nearby</button>
+            <button class="header-btn header-btn-toggle" id="btnAutoClear" type="button" data-active="true" aria-pressed="true" title="Automatically admit peers who have your invite link">
+              Auto-admit: ON
             </button>
           </div>
 
@@ -84,29 +95,29 @@
 
       <!-- TELEMETRY / SIGNAL STATUS STRIP -->
       <div class="telemetry-bar">
-        <button class="telemetry-pill" id="telemetryPill" type="button" aria-expanded="false" aria-controls="telemetryDrawer" aria-label="Toggle telemetry and signal diagnostic log">
-          <span class="telemetry-dot" aria-hidden="true"></span>
-          <span class="telemetry-label">SIGNAL:</span>
-          <span class="telemetry-text" id="telemetryPillText">STANDBY // AWAITING LINK</span>
+        <button class="telemetry-pill" id="telemetryPill" type="button" aria-expanded="false" aria-controls="telemetryDrawer" aria-label="Toggle connection log">
+          <span class="telemetry-dot gs-live-dot" aria-hidden="true"></span>
+          <span class="telemetry-label">Status:</span>
+          <span class="telemetry-text" id="telemetryPillText">Ready · Create or join a room</span>
           <span class="telemetry-chevron" aria-hidden="true">▾</span>
         </button>
 
-        <div class="session-timer-pill" id="sessionTimer" title="Time remaining before automatic volatile RAM wipe">
-          <span class="timer-label">PURGE IN</span>
+        <div class="session-timer-pill" id="sessionTimer" title="Session auto-wipes from RAM after 2 hours">
+          <span class="timer-label">AUTO-WIPE</span>
           <time class="timer-value" id="timerDisplay">02:00:00</time>
         </div>
       </div>
 
       <!-- COLLAPSIBLE TELEMETRY DRAWER (SEPARATE FROM CHAT) -->
-      <aside class="telemetry-drawer collapsed" id="telemetryDrawer" aria-label="Signal Telemetry Log" aria-expanded="false">
+      <aside class="telemetry-drawer collapsed gs-magic-card" id="telemetryDrawer" aria-label="Connection log" aria-expanded="false">
         <div class="telemetry-head">
           <div class="telemetry-heading">
-            <span class="eyebrow">DIAGNOSTIC TELEMETRY</span>
-            <span class="telemetry-head-title">SIGNAL &amp; PEER LOG</span>
+            <span class="eyebrow">Connection log</span>
+            <span class="telemetry-head-title">Signal &amp; peer events</span>
           </div>
           <div class="telemetry-actions">
-            <button class="button button-subtle" id="telemetryClearBtn" type="button">CLEAR</button>
-            <button class="icon-button close-telemetry" id="closeTelemetry" type="button" aria-label="Close telemetry log">
+            <button class="button button-subtle" id="telemetryClearBtn" type="button">Clear</button>
+            <button class="icon-button close-telemetry" id="closeTelemetry" type="button" aria-label="Close connection log">
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"></path></svg>
             </button>
           </div>
@@ -115,7 +126,7 @@
           <div class="telemetry-entry telemetry-entry--sys">
             <time>00:00:00</time>
             <span class="telemetry-tag">[INIT]</span>
-            <span class="telemetry-text">GHOST-STREAM encrypted messenger initialized</span>
+            <span class="telemetry-text">Ghost-Stream encrypted messenger initialized</span>
           </div>
         </div>
       </aside>
@@ -124,17 +135,17 @@
       <main class="stage" id="chatDrawer">
         <!-- COMPACT VIDEO STRIP / PICTURE-IN-PICTURE (COLLAPSIBLE / NON-BLOCKING) -->
         <section class="video-container" id="videoContainer" aria-label="Video feeds">
-          <div class="video-primary" id="videoPrimaryWrapper">
+          <div class="video-primary gs-border-beam" id="videoPrimaryWrapper">
             <video id="videoRemote" autoplay playsinline></video>
             <div class="video-fallback" id="remoteFallback">
               <span class="fallback-status-dot"></span>
-              <span class="fallback-title" id="remoteTagLabel">REMOTE // AWAITING SECURE PEER LINK</span>
+              <span class="fallback-title" id="remoteTagLabel">Waiting for peer to connect</span>
             </div>
             <div class="participant-card-footer">
               <span class="participant-avatar participant-avatar--peer" id="peerCardAvatar">P</span>
               <span class="participant-identity">
                 <strong id="peerCardName">Peer</strong>
-                <small id="peerCardStatus">Waiting for someone to join</small>
+                <small id="peerCardStatus">Waiting for peer to join</small>
               </span>
               <span class="participant-tag" id="peerCardTag">Waiting</span>
             </div>
@@ -149,7 +160,7 @@
               <span class="participant-avatar participant-avatar--you">Y</span>
               <span class="participant-identity">
                 <strong>You</strong>
-                <small id="localCardRole">In the room</small>
+                <small id="localCardRole">Waiting for peer</small>
               </span>
               <span class="participant-tag" id="localRoleTag">Guest</span>
             </div>
@@ -160,7 +171,17 @@
         <section class="chat-viewport" aria-label="Encrypted ephemeral conversation">
           <div class="chat-banner">
             <span class="chat-banner-lock">🔒</span>
-            <span class="chat-banner-text">MESSAGES ARE EPHEMERAL // VOLATILE RAM ONLY // ZERO SERVER RETENTION</span>
+            <span class="chat-banner-text">AES-256-GCM encrypted · Stored in RAM only · Auto-wipes in 2h</span>
+          </div>
+          <div class="chat-empty-state gs-blur-fade gs-magic-card" id="chatEmptyState">
+            <div class="chat-empty-badge">WebRTC P2P · ECDH P-256 · Zero server storage</div>
+            <h2 class="chat-empty-title">Start a private conversation</h2>
+            <p class="chat-empty-body">Messages stay in volatile RAM and vanish when you close the tab or hit Purge.</p>
+            <ol class="chat-empty-steps">
+              <li>Click <strong>New room</strong> to generate a link</li>
+              <li>Share the link or 60s QR code</li>
+              <li>Chat or call once your peer connects</li>
+            </ol>
           </div>
           <div class="chat-log" id="chatLog" aria-live="polite" aria-relevant="additions text" role="log">
             <!-- Peer & self messages render here -->
@@ -171,14 +192,14 @@
         <div class="chat-dock-container">
           <div class="floating-controls" aria-label="Room controls">
             <div class="media-actions-group">
-              <button class="icon-toggle" id="btnAudio" type="button" data-active="false" aria-label="Toggle microphone" aria-pressed="false" disabled title="Toggle microphone">
+              <button class="icon-toggle" id="btnAudio" type="button" data-active="false" aria-label="Mute or unmute microphone" aria-pressed="false" disabled title="Mute or unmute microphone">
                 <svg viewBox="0 0 24 24" aria-hidden="true">
                   <rect x="9" y="2" width="6" height="12" rx="3"></rect>
                   <path d="M5 10v2a7 7 0 0 0 14 0v-2m-7 9v3m-4 0h8"></path>
                 </svg>
                 <span class="sr-only" id="audioState">OFF</span>
               </button>
-              <button class="icon-toggle" id="btnVideo" type="button" data-active="false" aria-label="Toggle camera" aria-pressed="false" disabled title="Toggle camera">
+              <button class="icon-toggle" id="btnVideo" type="button" data-active="false" aria-label="Turn camera on or off" aria-pressed="false" disabled title="Turn camera on or off">
                 <svg viewBox="0 0 24 24" aria-hidden="true">
                   <rect x="3" y="6" width="13" height="12" rx="2"></rect>
                   <path d="m16 10 5-3v10l-5-3"></path>
@@ -186,7 +207,7 @@
                 <span class="sr-only" id="videoState">OFF</span>
               </button>
             </div>
-            <button class="btn-instant-purge" id="btnNuke" type="button" aria-label="Instant Purge: obliterate session on both devices" title="Instantly purge this session">
+            <button class="btn-instant-purge" id="btnNuke" type="button" aria-label="Wipe messages, keys, and media on both devices immediately" title="Wipe messages, keys, and media on both devices immediately">
               <svg viewBox="0 0 24 24" aria-hidden="true">
                 <path d="M12 3 2.8 19a1.4 1.4 0 0 0 1.2 2.1h16a1.4 1.4 0 0 0 1.2-2.1L12 3Z"></path>
                 <path d="M12 9v5m0 3h.01"></path>
@@ -206,12 +227,12 @@
                 autocorrect="off"
                 autocapitalize="off"
                 spellcheck="false"
-                placeholder="Write a message..."
+                placeholder="Connect a peer to start chatting..."
                 aria-label="Message to transmit"
               />
             </div>
-            <button class="button-send" id="chatSendBtn" type="submit" disabled aria-label="Send encrypted message">
-              <span>SEND</span>
+            <button class="button-send gs-shimmer-btn" id="chatSendBtn" type="submit" disabled aria-label="Send encrypted message">
+              <span>Send</span>
               <svg viewBox="0 0 24 24" aria-hidden="true">
                 <path d="m22 2-11 11M22 2l-7 20-4-9-9-4 20-7z"></path>
               </svg>
@@ -230,84 +251,93 @@
           <ul id="radarPeers"></ul>
         </div>
       </main>
+
+      <footer class="site-footer" aria-label="Legal and project information">
+        <nav class="site-footer-nav">
+          <a href="./privacy.html">Privacy</a>
+          <a href="./terms.html">Terms</a>
+          <a href="./about.html">About</a>
+          <a href="./contact.html">Contact</a>
+        </nav>
+      </footer>
     </div>
 
     <!-- MODAL: OFFLINE QR ANSWER SCANNER -->
     <div class="qrscan-overlay hidden" id="qrScanModal" role="dialog" aria-modal="true" aria-labelledby="qrScanTitle" aria-hidden="true">
-      <section class="qrscan-card glass-panel">
+      <section class="qrscan-card glass-panel gs-blur-fade">
         <div class="modal-heading">
-          <h2 id="qrScanTitle">Air-gapped peer answer</h2>
-          <p>Point the camera at the peer's animated QR sequence. The camera shuts off the moment the handshake completes.</p>
+          <h2 id="qrScanTitle">Scan peer QR response</h2>
+          <p>Point your camera at your peer's animated QR code. The camera stops as soon as the handshake finishes.</p>
         </div>
         <video id="qrScanPreview" autoplay playsinline muted></video>
-        <p class="qrscan-status" id="qrScanStatus">Starting camera…</p>
-        <button class="header-btn" id="btnQrScanCancel" type="button">CANCEL SCAN</button>
+        <p class="qrscan-status" id="qrScanStatus">Starting camera...</p>
+        <button class="header-btn" id="btnQrScanCancel" type="button">Cancel</button>
       </section>
     </div>
 
     <!-- MODAL: ROTATING QR INVITE -->
     <div class="invite-overlay hidden" id="inviteModal" role="dialog" aria-modal="true" aria-labelledby="inviteTitle" aria-hidden="true">
-      <section class="invite-card glass-panel">
+      <section class="invite-card glass-panel gs-border-beam gs-blur-fade">
         <div class="modal-heading">
           <div>
-            <span class="eyebrow">EPHEMERAL PEER INVITE</span>
-            <h2 id="inviteTitle">SINGLE-USE QR LINK</h2>
+            <span class="eyebrow">Single-use invite</span>
+            <h2 id="inviteTitle">Scan to join</h2>
           </div>
           <button class="icon-button" id="closeInvite" type="button" aria-label="Close invite QR">×</button>
         </div>
         <div class="invite-qr-frame">
           <svg id="inviteQr" xmlns="http://www.w3.org/2000/svg"></svg>
         </div>
-        <p class="invite-countdown" id="inviteCountdown">BURNS IN 60s</p>
-        <p class="invite-status" id="inviteStatus">GENERATING SECURE INVITE…</p>
-        <p class="invite-warning">Scannable single-use token rotates every 60 seconds. Ephemeral link; never persisted.</p>
+        <p class="invite-countdown" id="inviteCountdown">Expires in 60s</p>
+        <p class="invite-status" id="inviteStatus">Generating invite...</p>
+        <p class="invite-warning">Rotates every 60 seconds. Single-use token stored in memory only.</p>
       </section>
     </div>
 
     <!-- MODAL: HOST PEER CLEARANCE GATEKEEPER -->
     <div class="knock-overlay hidden" id="knockModal" role="dialog" aria-modal="true" aria-labelledby="knockTitle" aria-hidden="true">
-      <section class="knock-card glass-panel">
-        <span class="eyebrow">INCOMING PEER CLEARANCE</span>
-        <h2 id="knockTitle">PEER: <code id="knockPeer">--------</code></h2>
-        <p class="knock-desc">Authorize this peer to establish an encrypted WebRTC data channel and media link.</p>
-        <p class="knock-countdown">AUTO-REJECT IN <span id="knockCountdown">30s</span></p>
+      <section class="knock-card glass-panel gs-border-beam gs-blur-fade">
+        <span class="eyebrow">Join request</span>
+        <h2 id="knockTitle">Peer: <code id="knockPeer">--------</code></h2>
+        <p class="knock-desc">Allow this peer to open an encrypted WebRTC chat and media link?</p>
+        <p class="knock-countdown">Auto-declines in <span id="knockCountdown">30s</span></p>
         <div class="knock-actions">
-          <button class="button authorize-button" id="approveKnock" type="button">ACCEPT LINK</button>
-          <button class="button reject-button" id="rejectKnock" type="button">DENY</button>
+          <button class="button authorize-button gs-shimmer-btn" id="approveKnock" type="button">Allow peer</button>
+          <button class="button reject-button" id="rejectKnock" type="button">Decline</button>
         </div>
       </section>
     </div>
 
     <!-- STATUS OVERLAY: WAITING FOR HOST CLEARANCE -->
     <div class="pending-overlay hidden" id="pendingApproval" role="status" aria-live="assertive" aria-hidden="true">
-      <div class="pending-card glass-panel">
+      <div class="pending-card glass-panel gs-blur-fade">
         <div class="pending-radar" aria-hidden="true"><i></i></div>
-        <span class="eyebrow">HOST GATEKEEPER // WAITING</span>
-        <strong>&gt; WAITING FOR HOST APPROVAL...</strong>
-        <p class="pending-sub">Host has been notified of your link request.</p>
-        <button class="button button-subtle" id="cancelPendingJoin" type="button">CANCEL REQUEST</button>
+        <span class="eyebrow">Waiting for host</span>
+        <strong>Waiting for host approval...</strong>
+        <p class="pending-sub">The host has received your request to join.</p>
+        <button class="button button-subtle" id="cancelPendingJoin" type="button">Cancel</button>
       </div>
     </div>
 
     <!-- PURGE / RECOVERY OVERLAY -->
     <div class="purge-overlay hidden" id="purgeOverlay" role="alertdialog" aria-live="assertive">
-      <div class="purge-card">
+      <div class="purge-card gs-blur-fade">
         <span class="purge-icon" aria-hidden="true">!</span>
-        <span class="eyebrow">SESSION PURGED</span>
-        <h1>VOLATILE STATE DESTROYED</h1>
-        <p>All in-memory buffers, keys, and media streams have been zeroized.</p>
-        <button class="button button-recover" id="btnRecover" type="button">RE-INITIALIZE</button>
+        <span class="eyebrow">Session wiped</span>
+        <h1>All session data cleared</h1>
+        <p>Messages, encryption keys, and media streams have been cleared from memory.</p>
+        <button class="button button-recover gs-shimmer-btn" id="btnRecover" type="button">Start new session</button>
       </div>
     </div>
 
     <!-- LOCKOUT SCREEN TEMPLATE (SESSION OBLITERATED) -->
     <div class="lockout-screen hidden" id="lockoutScreen" role="alertdialog" aria-live="assertive">
-      <div class="lockout-box">
+      <div class="lockout-box gs-blur-fade">
         <div class="lockout-icon" aria-hidden="true">⚠</div>
-        <span class="lockout-eyebrow">HARD SECURITY KILL-SWITCH</span>
-        <h1 class="lockout-title">SESSION OBLITERATED</h1>
-        <p class="lockout-desc">RAM buffers zeroized. WebRTC peer connections severed. Camera &amp; mic hardware released. All cryptographic keys wiped.</p>
-        <div class="lockout-badge">ALL VOLATILE STATE PURGED // ZERO TRACES RETAINED</div>
+        <span class="lockout-eyebrow">Emergency wipe</span>
+        <h1 class="lockout-title">Session wiped</h1>
+        <p class="lockout-desc">Memory buffers cleared, peer connection closed, camera and microphone released, and encryption keys erased.</p>
+        <div class="lockout-badge">Volatile state cleared · Zero traces saved</div>
       </div>
     </div>
 

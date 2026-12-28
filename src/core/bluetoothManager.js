@@ -483,8 +483,9 @@ function feedChunk(chunk) {
     rxAssembler.timer = setTimeout(() => {
       const expected = rxAssembler.total;
       const got = rxAssembler.received;
+      const reject = rxAssembler.reject;
       resetAssembler();
-      rxAssembler.reject?.(new Error(`BLE_TRANSFER_TIMEOUT (${got}/${expected} chunks)`));
+      reject?.(new Error(`BLE_TRANSFER_TIMEOUT (${got}/${expected} chunks)`));
     }, SDP_RX_TIMEOUT_MS);
     log(`RX transfer start: expecting ${total} chunk(s), crc=0x${crc.toString(16)}`);
   } else if (total !== rxAssembler.total || crc !== rxAssembler.crc) {
