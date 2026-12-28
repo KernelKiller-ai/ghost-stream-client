@@ -1,0 +1,17 @@
+{
+  "name": "Ghost-Stream",
+  "short_name": "Ghost-Stream",
+  "description": "End-to-end encrypted peer messaging in volatile RAM. WebRTC P2P with ECDH P-256 and AES-256-GCM.",
+  "start_url": "./",
+  "display": "standalone",
+  "theme_color": "#1a102f",
+  "background_color": "#120924",
+  "icons": [
+    {
+      "src": "./favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

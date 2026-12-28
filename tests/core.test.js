@@ -44,7 +44,7 @@ check("default url uses SIGNALING_URL", defaultSig.url === SIGNALING_URL && defa
 check("signaling url does not have trailing /ws", !defaultSig.url.endsWith("/ws"));
 check(
   "signaling url resolves to localhost or render backend",
-  defaultSig.url === "ws://localhost:10000" || defaultSig.url === "wss://ghost-stream-backend.onrender.com",
+  defaultSig.url === "ws://localhost:8787" || defaultSig.url === "wss://ghost-stream-backend.onrender.com",
 );
 
 const inviteToken = "A".repeat(43);

@@ -391,7 +391,9 @@ check(
   queuedOk === true && managerA._pendingMessages.length === 1,
 );
 managerA.dataChannel.open();
-await new Promise((r) => setTimeout(r, 10));
+for (let i = 0; i < 20 && managerA._pendingMessages.length > 0; i++) {
+  await new Promise((r) => setTimeout(r, 10));
+}
 check(
   "presence packet on channel open",
   packetBody(managerA.dataChannel.sent[0])?.type === "presence" &&
@@ -435,35 +437,29 @@ check(
   chatB.some((e) => e.text === "ghost text"),
 );
 
-const fallbackSent = await managerA.sendMessage("fallback text", {
+const noDowngradeSent = await managerA.sendMessage("encrypted only text", {
   sender: "AAAA",
   encryption: "plaintext-fallback",
 });
-const fallbackPacket = managerA.dataChannel.sent.find(
-  (packet) =>
-    packetBody(packet)?.type === "chat" &&
-    packetBody(packet)?.text === "fallback text",
-);
-managerB.dataChannel.onmessage({ data: JSON.stringify(fallbackPacket) });
-await new Promise((r) => setTimeout(r, 0));
+const encryptedOnlyPacket = managerA.dataChannel.sent.at(-1);
 check(
-  "plaintext fallback is marked in local RAM and UI",
-  fallbackSent &&
+  "plaintext-fallback option never downgrades chat to cleartext",
+  noDowngradeSent === true &&
+    encryptedOnlyPacket?.e === 1 &&
     volatileBuffer
       .getMessages()
-      .some((message) => message.text === "fallback text" &&
-        message.kind === "self-plaintext") &&
-    chatA.some((message) => message.text === "fallback text" &&
-      message.kind === "self-plaintext"),
+      .some((message) => message.text === "encrypted only text" && message.kind === "self"),
+);
+await managerB._handlePacket(
+  JSON.stringify({
+    p: { type: "chat", sender: "AAAA", text: "cleartext-rejected", at: Date.now() },
+    e: 0,
+  }),
 );
 check(
-  "peer routes plaintext fallback with unencrypted marker",
-  volatileBuffer
-    .getMessages()
-    .some((message) => message.text === "fallback text" &&
-      message.kind === "peer-plaintext") &&
-    chatB.some((message) => message.text === "fallback text" &&
-      message.kind === "peer-plaintext"),
+  "peer rejects unencrypted chat frames",
+  !volatileBuffer.getMessages().some((m) => m.text === "cleartext-rejected") &&
+    !chatB.some((m) => m.text === "cleartext-rejected"),
 );
 
 // Heartbeats use a data-channel echo; this is RTT, not physical range.

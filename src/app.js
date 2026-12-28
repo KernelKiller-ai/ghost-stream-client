@@ -38,6 +38,7 @@ import {
   SESSION_TTL_MS,
   BleRadarView,
   QrAnswerScannerView,
+  bindMagicCards,
 } from "./ui/renderView.js";
 import { renderQrCode } from "./ui/qrEncoder.js";
 
@@ -206,8 +207,8 @@ function setChatControlsEnabled(enabled) {
   if (els.chatInput) {
     els.chatInput.disabled = !enabled;
     els.chatInput.placeholder = enabled
-      ? "> transmit encrypted packet..."
-      : "> waiting for secure peer link...";
+      ? "Send an encrypted message..."
+      : "Connect a peer to start chatting...";
   }
   if (els.chatSendBtn) els.chatSendBtn.disabled = !enabled;
 }
@@ -315,6 +316,8 @@ const rtc = new WebRTCManager({
 let roomCode = null;
 let chatOpen = false;
 let telemetryOpen = false;
+let inviteModalOpen = false;
+let cryptoHandshakePromise = null;
 let AUTO_CLEAR_PEERS = true;
 
 function toggleAutoClear(value) {
@@ -322,7 +325,7 @@ function toggleAutoClear(value) {
   if (els.btnAutoClear) {
     els.btnAutoClear.dataset.active = String(AUTO_CLEAR_PEERS);
     els.btnAutoClear.setAttribute("aria-pressed", String(AUTO_CLEAR_PEERS));
-    els.btnAutoClear.textContent = AUTO_CLEAR_PEERS ? "AUTO: ON" : "AUTO: OFF";
+    els.btnAutoClear.textContent = AUTO_CLEAR_PEERS ? "Auto-admit: ON" : "Auto-admit: OFF";
   }
   window.AUTO_CLEAR_PEERS = AUTO_CLEAR_PEERS;
   chat.system(`tactical setting: AUTO_CLEAR_PEERS is now ${AUTO_CLEAR_PEERS ? "ENABLED" : "DISABLED"}`);
@@ -356,6 +359,7 @@ function showInviteModal() {
     chat.system("create a room and wait for signaling before opening a QR invite");
     return;
   }
+  inviteModalOpen = true;
   els.inviteModal?.classList.remove("hidden");
   els.inviteModal?.setAttribute("aria-hidden", "false");
   if (els.inviteStatus) els.inviteStatus.textContent = "GENERATING SECURE QR...";
@@ -384,7 +388,7 @@ function refreshInviteToken() {
   roomToken = nextToken;
   drawInviteQr();
   inviteExpiresAt = Date.now() + 60_000;
-  els.inviteStatus.textContent = "SINGLE-USE LINK // AUTO-BURNS";
+  els.inviteStatus.textContent = "Single-use link · Auto-rotates every 60s";
   scheduleInviteRefresh();
 }
 
@@ -431,7 +435,7 @@ function drawInviteQr() {
 function updateInviteCountdown() {
   const seconds = Math.max(0, Math.ceil((inviteExpiresAt - Date.now()) / 1000));
   if (els.inviteCountdown) {
-    els.inviteCountdown.textContent = `BURNS IN ${seconds}s`;
+    els.inviteCountdown.textContent = `Expires in ${seconds}s`;
   }
 }
 
@@ -445,6 +449,7 @@ function hideInviteModal() {
   if (els.inviteModal?.contains(document.activeElement)) {
     document.activeElement?.blur();
   }
+  inviteModalOpen = false;
   els.inviteModal?.classList.add("hidden");
   els.inviteModal?.setAttribute("aria-hidden", "true");
 }
@@ -653,11 +658,8 @@ async function handleSendMessage(text) {
   const msgText = text ? text.trim() : "";
   if (!msgText) return false;
   try {
-    const cryptoReady =
-      sessionCrypto.isReady || (await sessionCrypto.whenReady(500));
     const sent = await rtc.sendMessage(msgText, {
       sender: signaling.peerId,
-      ...(!cryptoReady ? { encryption: "plaintext-fallback" } : {}),
     });
     if (els.chatLog) {
       els.chatLog.scrollTop = els.chatLog.scrollHeight;
@@ -750,12 +752,13 @@ async function handleToggleMedia(kind) {
 
 /** Connect signaling, join the room, arm the 2-hour purge countdown. */
 async function connectAndArm(code, { token, isHost }) {
-  if (signaling.isConnected && signaling.room) signaling.leaveRoom();
+  const wasConnected = signaling.isConnected;
+  if (wasConnected && signaling.room) signaling.leaveRoom();
   signaling.room = code;
   signaling.roomToken = token;
   signaling.isHost = Boolean(isHost);
 
-  if (!signaling.isConnected) {
+  if (!wasConnected) {
     try {
       await signaling.connect();
     } catch {
@@ -766,7 +769,9 @@ async function connectAndArm(code, { token, isHost }) {
   }
   cryptoHandshakePromise = null;
   sessionCrypto.zeroize();
-  signaling.joinRoom(code, { token, isHost });
+  if (wasConnected) {
+    signaling.joinRoom(code, { token, isHost });
+  }
 
   // autoPurge: 7200s reverse countdown ticking the header clock.
   stopSession();
@@ -777,6 +782,7 @@ async function connectAndArm(code, { token, isHost }) {
     },
     onPurgeStart: () => {
       chat.system("PURGE INITIATED");
+      chat.flush();
       clearInviteState();
       clearKnockRequest();
       hidePendingApproval();
@@ -1401,6 +1407,7 @@ autoPurge.setTeardownHandler(() => sessionCrypto.zeroize());
 
 // Boot banner — proves the wire is live without persisting anything.
 chat.system("ghost-stream online — volatile session, zero retention");
+bindMagicCards();
 renderCountdown(els.timerDisplay, SESSION_TTL_MS);
 els.btnAudio.disabled = els.btnVideo.disabled = true;
 renderRemoteState(els.remoteFallback, null);

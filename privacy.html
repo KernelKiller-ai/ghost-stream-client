@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#1a102f" />
+    <meta name="color-scheme" content="dark" />
+    <meta
+      name="description"
+      content="Ghost-Stream Privacy Policy — RAM-only volatile storage, WebRTC P2P encryption, and signaling metadata scope."
+    />
+    <title>Privacy Policy · Ghost-Stream</title>
+    <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+    <link rel="stylesheet" href="./src/ui/styles.css" />
+  </head>
+  <body class="legal-page">
+    <div class="fx-overlay gs-ambient-dots" aria-hidden="true"></div>
+    <main class="legal-shell">
+      <header class="legal-header">
+        <a class="legal-back" href="./index.html">← Back to Ghost-Stream</a>
+        <span class="legal-badge">Public Beta</span>
+      </header>
+
+      <article class="legal-card gs-magic-card gs-blur-fade">
+        <h1>Privacy Policy</h1>
+        <p class="legal-meta">Ghost-Stream Public Beta · Zero accounts, zero persistent database</p>
+
+        <h2>1. No Accounts &amp; No Persistent Storage</h2>
+        <p>
+          Ghost-Stream does not require registration, accounts, phone numbers, or email addresses, and does not
+          use any persistent database. All client-side message state lives exclusively in a volatile in-memory
+          buffer (<code>volatileBuffer</code>, capped at 200 entries). At startup, the client blocks
+          <code>localStorage</code>, <code>sessionStorage</code>, <code>indexedDB</code>, and
+          <code>document.cookie</code> writes in the page context.
+        </p>
+
+        <h2>2. End-to-End Encryption &amp; Peer-to-Peer Media</h2>
+        <p>
+          Chat messages sent over the WebRTC <code>RTCDataChannel</code> are encrypted end-to-end in your
+          browser using WebCrypto ECDH (P-256) key agreement and AES-256-GCM with a fresh 96-bit IV per
+          message. Non-extractable session keys live only in memory and are zeroized on purge or room exit.
+        </p>
+        <ul>
+          <li>
+            <strong>Control &amp; handshake frames:</strong> Signaling metadata and data-channel control packets
+            (<code>crypto-handshake</code>, <code>crypto-handshake-reply</code>, <code>presence</code>,
+            <code>ping</code>, <code>pong</code>, <code>media-state</code>, and remote purge triggers) are sent
+            without AES-GCM wrapping so the link can negotiate and tear down cleanly.
+          </li>
+          <li>
+            <strong>Key verification:</strong> Both peers exchange an ECDH public-key fingerprint during the
+            handshake. Because the signaling server relays SDP and ICE metadata, you should verify your peer
+            out-of-band (or use an air-gapped QR / offline invite) for high-assurance sessions.
+          </li>
+        </ul>
+
+        <h2>3. Ephemeral Lifecycles &amp; Panic Wipe</h2>
+        <ul>
+          <li>
+            <strong>2-hour auto-wipe:</strong> Active sessions run a 7,200-second (2-hour) countdown
+            (<code>autoPurge</code>). On expiry, media tracks are stopped, WebRTC and WebSocket connections are
+            closed, in-memory buffers and keys are wiped, and the viewport is cleared.
+          </li>
+          <li>
+            <strong>Instant panic trigger:</strong> Pressing <code>Escape</code> twice within 600ms, performing
+            a 3-finger tap (or 4-finger hold), or clicking <strong>Purge</strong> immediately wipes local state,
+            dispatches a remote purge signal when connected, and locks the session screen.
+          </li>
+        </ul>
+
+        <h2>4. Temporary Network &amp; Signaling Metadata</h2>
+        <p>
+          To establish a WebRTC connection over the internet, the signaling server temporarily holds room
+          membership, hashed invite tokens, and SDP/ICE relay messages in RAM until the room closes or expires.
+          For abuse prevention, the signaling server temporarily tracks per-IP connection counts (60 per minute)
+          and room-creation counts (20 per minute) in memory.
+        </p>
+        <p>
+          Direct WebRTC peer-to-peer connections expose your IP address to the connected peer unless traffic is
+          relayed through a TURN server. When using Cloud Relay mode, public STUN/TURN relays configured by the
+          client may observe network-level connection metadata needed to traverse NATs.
+        </p>
+
+        <h2>5. Contact</h2>
+        <p>
+          For privacy questions or security reports, contact
+          <a href="mailto:devanuragai@gmail.com">devanuragai@gmail.com</a>.
+        </p>
+      </article>
+
+      <footer class="site-footer" aria-label="Legal and project information">
+        <nav class="site-footer-nav">
+          <a href="./privacy.html">Privacy</a>
+          <a href="./terms.html">Terms</a>
+          <a href="./about.html">About</a>
+          <a href="./contact.html">Contact</a>
+        </nav>
+      </footer>
+    </main>
+  </body>
+</html>
