@@ -213,9 +213,17 @@ const nav = {
         videoTrack = makeTrack("video");
       }
       const s = {
-        getAudioTracks: () => (Array.isArray(audioTrack) ? [] : [audioTrack]),
-        getVideoTracks: () => (Array.isArray(videoTrack) ? [] : [videoTrack]),
-        getTracks: () => [...this_s_tracks(s)],
+        _audio: Array.isArray(audioTrack) ? [] : [audioTrack],
+        _video: Array.isArray(videoTrack) ? [] : [videoTrack],
+        getAudioTracks() { return this._audio; },
+        getVideoTracks() { return this._video; },
+        getTracks() { return [...this._audio, ...this._video]; },
+        addTrack(t) { (t.kind === "audio" ? this._audio : this._video).push(t); },
+        removeTrack(t) {
+          const list = t.kind === "audio" ? this._audio : this._video;
+          const idx = list.indexOf(t);
+          if (idx >= 0) list.splice(idx, 1);
+        },
       };
       return s;
     },
@@ -241,15 +249,25 @@ check("unmute toggles back on", media.audioEnabled);
 
 media.toggleCamera(false);
 check("camera disable flips video track enabled", !media.videoEnabled);
-media.toggleCamera(true);
-check("camera re-enable works", media.videoEnabled);
+media.toggleVideo(true);
+check("camera re-enable via toggleVideo works", media.videoEnabled);
 
-// fallback: both full rungs fail -> audio-only
-failCount = 2;
+const oldVideoTrack = media.stream.getVideoTracks()[0];
+const flipped = await media.flipCamera();
+check(
+  "flipCamera switches facingMode, stops old track, and updates stream",
+  flipped.switched === true &&
+    flipped.facingMode === "environment" &&
+    oldVideoTrack.readyState === "ended" &&
+    media.stream.getVideoTracks()[0] === flipped.track,
+);
+
+// fallback: NotAllowedError on full rung skips redundant full rung and falls back to audio-only
+failCount = 1;
 const media2 = new MediaStreamController();
 const res2 = await media2.acquire();
 check(
-  "permission denial falls back to audio-only",
+  "permission denial falls back to audio-only without retrying full",
   res2.mode === "audio-only" && !res2.error,
 );
 check(

@@ -37,6 +37,8 @@ export class MediaStreamController {
     this.stream = null;
     /** @type {"full"|"audio-only"|"video-only"|"none"} */
     this.mode = "none";
+    /** @type {"user"|"environment"} */
+    this.facingMode = "user";
     /** @type {Error|null} */
     this.lastError = null;
     this._muted = false;
@@ -48,16 +50,52 @@ export class MediaStreamController {
   /**
    * Acquire local media. Tries video+audio first; on failure walks a
    * fallback ladder (audio-only, then video-only). Never throws.
+   * @param {{ video?: boolean, audio?: boolean, facingMode?: "user"|"environment" }} [options]
    * @returns {Promise<MediaResult>}
    */
-  async acquire() {
-    await this._ensureHttpsContext();
+  async acquire(options = {}) {
+    try {
+      await this._ensureHttpsContext();
+    } catch (err) {
+      this.teardown();
+      this.lastError = err;
+      return { stream: null, mode: "none", error: err };
+    }
+
+    if (this.stream) {
+      this.teardown();
+    }
 
     // Yield to the event loop so any pending UI rendering/paints take place
     // before the browser triggers hardware media acquisition.
     await new Promise((resolve) => setTimeout(resolve, 0));
 
-    for (const constraints of FALLBACK_LADDER) {
+    const requestedFacing = options.facingMode === "environment" ? "environment" : "user";
+    this.facingMode = requestedFacing;
+
+    let ladder = FALLBACK_LADDER;
+    if (options.video === false && options.audio !== false) {
+      ladder = [{ video: false, audio: { echoCancellation: true, noiseSuppression: true } }, { video: false, audio: true }];
+    } else if (options.audio === false && options.video !== false) {
+      ladder = [
+        { video: { width: { ideal: 1280 }, height: { ideal: 720 }, facingMode: requestedFacing }, audio: false },
+        { video: true, audio: false },
+      ];
+    } else if (requestedFacing !== "user") {
+      ladder = [
+        {
+          video: { width: { ideal: 1280 }, height: { ideal: 720 }, facingMode: requestedFacing },
+          audio: { echoCancellation: true, noiseSuppression: true },
+        },
+        ...FALLBACK_LADDER.slice(1),
+      ];
+    }
+
+    let skipFull = false;
+    for (const constraints of ladder) {
+      if (skipFull && constraints.video && constraints.audio) {
+        continue;
+      }
       try {
         const stream = await navigator.mediaDevices.getUserMedia(constraints);
         this.stream = stream;
@@ -69,19 +107,17 @@ export class MediaStreamController {
               : "video-only";
         this._muted = false;
         this._cameraOff = false;
+        this.lastError = null;
         return { stream, mode: this.mode, error: null };
       } catch (err) {
         this.lastError = err;
-        // If permission was denied for video+audio, do not repeatedly re-request
-        // redundant full constraints that will synchronously block or prompt again.
-        if (err.name === "NotAllowedError" || err.name === "SecurityError") {
+        if (err?.name === "NotAllowedError" || err?.name === "SecurityError") {
           if (constraints.video && constraints.audio) {
-            // Skip simplest full attempt and jump directly to audio-only
+            skipFull = true;
             continue;
           }
-          break; // Permission definitively denied by user
+          break;
         }
-        continue;
       }
     }
 
@@ -101,14 +137,14 @@ export class MediaStreamController {
     switch (err.name) {
       case "NotAllowedError":
       case "SecurityError":
-        return "camera/microphone permission denied";
+        return "camera/microphone permission denied — allow access in browser settings";
       case "NotFoundError":
       case "OverconstrainedError":
         return "no camera or microphone found";
       case "NotReadableError":
         return "camera/microphone already in use by another app";
       default:
-        return `media error: ${err.name || "unknown"}`;
+        return err.message || `media error: ${err.name || "unknown"}`;
     }
   }
 
@@ -151,6 +187,77 @@ export class MediaStreamController {
     for (const track of this._videoTracks()) track.enabled = target;
     this._cameraOff = !target;
     return target;
+  }
+
+  /** Alias for toggleCamera(). */
+  toggleVideo(enabled) {
+    return this.toggleCamera(enabled);
+  }
+
+  /**
+   * Switch between front ("user") and back ("environment") camera.
+   * Stops the old video track cleanly and replaces it in `this.stream`.
+   * Falls back gracefully if the device has only one camera.
+   * @returns {Promise<{ track: MediaStreamTrack|null, facingMode: "user"|"environment", switched: boolean, error: Error|null }>}
+   */
+  async flipCamera() {
+    const currentVideoTracks = this._videoTracks();
+    const currentTrack = currentVideoTracks[0] || null;
+    if (!this.stream || !currentTrack) {
+      return {
+        track: null,
+        facingMode: this.facingMode,
+        switched: false,
+        error: new Error("no active video track"),
+      };
+    }
+
+    const nextFacing = this.facingMode === "user" ? "environment" : "user";
+    let nextStream;
+    try {
+      await this._ensureHttpsContext();
+      nextStream = await navigator.mediaDevices.getUserMedia({
+        video: {
+          width: { ideal: 1280 },
+          height: { ideal: 720 },
+          facingMode: { exact: nextFacing },
+        },
+        audio: false,
+      });
+    } catch (err) {
+      return {
+        track: currentTrack,
+        facingMode: this.facingMode,
+        switched: false,
+        error: err,
+      };
+    }
+
+    const nextTrack = nextStream.getVideoTracks()[0] || null;
+    if (!nextTrack) {
+      for (const t of nextStream.getTracks()) {
+        try { t.stop(); } catch { /* ignore */ }
+      }
+      return {
+        track: currentTrack,
+        facingMode: this.facingMode,
+        switched: false,
+        error: new Error("no video track returned"),
+      };
+    }
+
+    nextTrack.enabled = !this._cameraOff;
+    for (const oldTrack of currentVideoTracks) {
+      try { oldTrack.stop(); } catch { /* ignore */ }
+      if (typeof this.stream.removeTrack === "function") {
+        this.stream.removeTrack(oldTrack);
+      }
+    }
+    if (typeof this.stream.addTrack === "function") {
+      this.stream.addTrack(nextTrack);
+    }
+    this.facingMode = nextFacing;
+    return { track: nextTrack, facingMode: this.facingMode, switched: true, error: null };
   }
 
   /* ---------------- teardown ---------------- */
