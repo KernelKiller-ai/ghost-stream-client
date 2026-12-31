@@ -30,6 +30,40 @@
     <div class="radar-overlay" id="radarOverlay" aria-hidden="true"></div>
     <div class="toast-container" id="toastContainer" aria-live="polite" aria-atomic="true"></div>
 
+    <!-- 3-DOT MORE MENU (ROOT STACKING CONTEXT — POPOVER ON DESKTOP, BOTTOM SHEET ON MOBILE) -->
+    <div class="more-menu-backdrop hidden" id="moreMenuBackdrop">
+      <div class="more-menu" id="moreMenu" role="menu" aria-labelledby="btnMoreMenu">
+        <div class="more-menu-handle" aria-hidden="true"></div>
+        <div class="more-menu-section">
+          <span class="more-menu-label">Connection mode</span>
+          <div
+            class="net-mode-toggle"
+            role="radiogroup"
+            aria-label="Connection mode: Cloud Relay connects over the internet; Offline Hotspot connects directly on your local Wi-Fi (port 10000)."
+          >
+            <button class="net-mode-btn" id="netModeCloud" type="button" role="radio" aria-checked="true" data-active="true">☁ Cloud</button>
+            <button class="net-mode-btn" id="netModeOffline" type="button" role="radio" aria-checked="false">📡 Offline</button>
+          </div>
+        </div>
+        <button class="more-menu-item header-btn-radar" id="btnBleRadar" type="button" role="menuitem" data-radar-state="idle">
+          <span class="more-menu-item-label">📡 Nearby Bluetooth</span>
+        </button>
+        <button class="more-menu-item header-btn-toggle" id="btnAutoClear" type="button" role="menuitem" data-active="true" aria-pressed="true">
+          <span class="more-menu-item-label">Auto-admit: ON</span>
+        </button>
+        <button class="more-menu-item" id="btnMenuTelemetry" type="button" role="menuitem">
+          <span class="more-menu-item-label">Connection log</span>
+        </button>
+        <div class="more-menu-divider" role="separator"></div>
+        <button class="more-menu-item more-menu-item--warn room-only" id="btnLeaveRoom" type="button" role="menuitem">
+          <span class="more-menu-item-label">Leave room</span>
+        </button>
+        <button class="more-menu-item more-menu-item--danger" id="btnNuke" type="button" role="menuitem">
+          <span class="more-menu-item-label">⚠ Panic wipe</span>
+        </button>
+      </div>
+    </div>
+
     <div class="app-shell" id="shell">
       <!-- TOP NAVIGATION BAR (WHATSAPP-STYLE) -->
       <header class="topbar">
@@ -148,34 +182,6 @@
                   <circle cx="12" cy="19" r="1.5" fill="currentColor" stroke="none"></circle>
                 </svg>
               </button>
-              <div class="more-menu hidden gs-blur-fade" id="moreMenu" role="menu">
-                <div class="more-menu-section">
-                  <span class="more-menu-label">Connection mode</span>
-                  <div
-                    class="net-mode-toggle"
-                    role="radiogroup"
-                    aria-label="Connection mode: Cloud Relay connects over the internet; Offline Hotspot connects directly on your local Wi-Fi (port 10000)."
-                  >
-                    <button class="net-mode-btn" id="netModeCloud" type="button" role="radio" aria-checked="true" data-active="true">☁ Cloud</button>
-                    <button class="net-mode-btn" id="netModeOffline" type="button" role="radio" aria-checked="false">📡 Offline</button>
-                  </div>
-                </div>
-                <button class="more-menu-item header-btn-radar" id="btnBleRadar" type="button" role="menuitem" data-radar-state="idle">
-                  <span>📡 Nearby Bluetooth</span>
-                </button>
-                <button class="more-menu-item header-btn-toggle" id="btnAutoClear" type="button" role="menuitem" data-active="true" aria-pressed="true">
-                  Auto-admit: ON
-                </button>
-                <button class="more-menu-item" id="btnMenuTelemetry" type="button" role="menuitem">
-                  Connection log
-                </button>
-                <button class="more-menu-item room-only" id="btnLeaveRoom" type="button" role="menuitem">
-                  Leave room
-                </button>
-                <button class="more-menu-item more-menu-item--danger" id="btnNuke" type="button" role="menuitem">
-                  ⚠ Panic wipe
-                </button>
-              </div>
             </div>
           </div>
         </div>

@@ -66,6 +66,7 @@ const els = {
   btnVideoCall: $("btnVideoCall"),
   btnAudioCall: $("btnAudioCall"),
   btnMoreMenu: $("btnMoreMenu"),
+  moreMenuBackdrop: $("moreMenuBackdrop"),
   moreMenu: $("moreMenu"),
   btnMenuTelemetry: $("btnMenuTelemetry"),
   btnLeaveRoom: $("btnLeaveRoom"),
@@ -1283,6 +1284,7 @@ function executePanic(isRemote = false) {
   }
 
   chat.system(isRemote ? "REMOTE HOST OVERRIDE — SESSION OBLITERATED" : "PANIC — DESTROYING SESSION");
+  toggleMoreMenu(false);
   toggleTelemetry(false);
   clearInviteState();
   clearKnockRequest();
@@ -1405,8 +1407,21 @@ function toggleTelemetry(open) {
 
 function toggleMoreMenu(open) {
   moreMenuOpen = typeof open === "boolean" ? open : !moreMenuOpen;
-  els.moreMenu?.classList.toggle("hidden", !moreMenuOpen);
+  if (moreMenuOpen && els.moreMenu && els.btnMoreMenu) {
+    if (window.innerWidth > 640) {
+      const rect = els.btnMoreMenu.getBoundingClientRect();
+      els.moreMenu.style.top = `${Math.round(rect.bottom + 8)}px`;
+      els.moreMenu.style.right = `${Math.max(12, Math.round(window.innerWidth - rect.right))}px`;
+    } else {
+      els.moreMenu.style.top = "";
+      els.moreMenu.style.right = "";
+    }
+  }
+  els.moreMenuBackdrop?.classList.toggle("hidden", !moreMenuOpen);
   els.btnMoreMenu?.setAttribute("aria-expanded", String(moreMenuOpen));
+  if (!moreMenuOpen && els.moreMenu?.contains(document.activeElement)) {
+    els.btnMoreMenu?.focus();
+  }
 }
 
 els.btnMoreMenu?.addEventListener("click", (e) => {
@@ -1414,14 +1429,14 @@ els.btnMoreMenu?.addEventListener("click", (e) => {
   toggleMoreMenu();
 });
 
-document.addEventListener("click", (e) => {
-  if (
-    moreMenuOpen &&
-    !els.moreMenu?.contains(e.target) &&
-    !els.btnMoreMenu?.contains(e.target)
-  ) {
+els.moreMenuBackdrop?.addEventListener("click", (e) => {
+  if (e.target === els.moreMenuBackdrop) {
     toggleMoreMenu(false);
   }
+});
+
+els.btnBleRadar?.addEventListener("click", () => {
+  toggleMoreMenu(false);
 });
 
 els.btnMenuTelemetry?.addEventListener("click", () => {
@@ -1602,8 +1617,14 @@ function applyTransportMode(mode) {
   console.log("[transport] switched to", normalized, "->", url);
 }
 
-els.netModeCloud?.addEventListener("click", () => applyTransportMode("cloud"));
-els.netModeOffline?.addEventListener("click", () => applyTransportMode("offline"));
+els.netModeCloud?.addEventListener("click", () => {
+  applyTransportMode("cloud");
+  toggleMoreMenu(false);
+});
+els.netModeOffline?.addEventListener("click", () => {
+  applyTransportMode("offline");
+  toggleMoreMenu(false);
+});
 
 /* ---------------- offline QR answer scanner ---------------- */
 
@@ -1646,6 +1667,7 @@ els.btnQrScanCancel?.addEventListener("click", closeQrAnswerScan);
 
 els.btnAutoClear?.addEventListener("click", () => {
   toggleAutoClear();
+  toggleMoreMenu(false);
 });
 
 els.chatInput?.addEventListener("keydown", (event) => {
