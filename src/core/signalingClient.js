@@ -134,6 +134,7 @@ export class SignalingClient {
     this._intentionalClose = false;
     this._pendingQueue = []; // messages queued while socket is down
     this._pingTimer = null;
+    this._connectPromise = null;
 
     // ---- callbacks consumed by the WebRTC manager ----
     this.onOpen = null; // () => void                      (socket ready)
@@ -176,13 +177,16 @@ export class SignalingClient {
   /** @returns {Promise<void>} resolves once the socket is open. */
   connect() {
     if (this.isConnected) return Promise.resolve();
+    if (this._ws?.readyState === WebSocket.CONNECTING && this._connectPromise) {
+      return this._connectPromise;
+    }
 
     if (this._reconnectTimer) {
       clearTimeout(this._reconnectTimer);
       this._reconnectTimer = null;
     }
 
-    return new Promise((resolve, reject) => {
+    this._connectPromise = new Promise((resolve, reject) => {
       this._intentionalClose = false;
       let settled = false;
 
@@ -190,6 +194,7 @@ export class SignalingClient {
       try {
         ws = new WebSocket(this.url);
       } catch (err) {
+        this._connectPromise = null;
         if (!settled) {
           settled = true;
           reject(err);
@@ -202,17 +207,21 @@ export class SignalingClient {
 
       ws.onopen = () => {
         this._attempts = 0;
+        this._connectPromise = null;
         this._startPing();
         settled = true;
         this.onOpen?.();
-        // Auto-join the configured room as soon as the wire is live.
-        if (this.room) this.joinRoom(this.room);
+        const hadQueuedJoin = this._pendingQueue.some(
+          (msg) => msg.type === "join-room" && msg.roomId === this.room,
+        );
+        if (this.room && !hadQueuedJoin) this.joinRoom(this.room);
         this._flushQueue();
         resolve();
       };
 
       ws.onmessage = (event) => this._handleMessage(event.data);
       ws.onerror = () => {
+        this._connectPromise = null;
         if (!settled) {
           settled = true;
           reject(new Error("signaling socket error"));
@@ -223,6 +232,7 @@ export class SignalingClient {
       ws.onclose = (event) => {
         this._stopPing();
         this._ws = null;
+        this._connectPromise = null;
         if (!settled) {
           settled = true;
           reject(new Error(`socket closed (${event.code})`));
@@ -230,11 +240,14 @@ export class SignalingClient {
         this._scheduleReconnect();
       };
     });
+
+    return this._connectPromise;
   }
 
   /** Clean shutdown — no reconnect will be attempted. */
   disconnect() {
     this._intentionalClose = true;
+    this._connectPromise = null;
     clearTimeout(this._reconnectTimer);
     this._reconnectTimer = null;
     this._pendingQueue.length = 0;
@@ -272,11 +285,13 @@ export class SignalingClient {
   }
 
   leaveRoom() {
-    const msg = { type: "leave-room", roomId: this.room, peerId: this.peerId };
+    const roomId = this.room;
     this.room = null;
     this.roomToken = null;
     this.isHost = false;
-    return this.send(msg);
+    this._pendingQueue = this._pendingQueue.filter((m) => m.type !== "join-room");
+    if (!this.isConnected || !roomId) return false;
+    return this.send({ type: "leave-room", roomId, peerId: this.peerId });
   }
 
   destroyRoom() {

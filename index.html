@@ -28,34 +28,38 @@
   <body>
     <div class="fx-overlay gs-ambient-dots" aria-hidden="true"></div>
     <div class="radar-overlay" id="radarOverlay" aria-hidden="true"></div>
+    <div class="toast-container" id="toastContainer" aria-live="polite" aria-atomic="true"></div>
 
     <div class="app-shell" id="shell">
-      <!-- TOP NAVIGATION BAR -->
+      <!-- TOP NAVIGATION BAR (WHATSAPP-STYLE) -->
       <header class="topbar">
         <div class="topbar-left">
           <div class="brand">
             <span class="brand-mark" aria-hidden="true">g</span>
             <div class="brand-copy">
               <span class="brand-title">Ghost-Stream</span>
-              <span class="brand-subtitle">End-to-end encrypted · RAM-only</span>
+              <span class="brand-subtitle" id="headerStatusText">End-to-end encrypted · RAM-only</span>
+            </div>
+          </div>
+          <div class="peer-header-status" id="peerHeaderStatus">
+            <span class="peer-status-dot" id="peerStatusDot" aria-hidden="true"></span>
+            <div class="peer-header-copy">
+              <strong id="peerCardName">Peer</strong>
+              <small id="peerCardStatus">Waiting for peer to join</small>
             </div>
           </div>
         </div>
 
         <div class="topbar-center">
-          <div class="room-heading">
-            <span class="room-heading-title">Encrypted room</span>
-            <span class="room-heading-members">
-              <span class="avatar-stack" aria-hidden="true">
-                <span class="avatar avatar--you">Y</span>
-                <span class="avatar avatar--peer" id="peerStackAvatar">+</span>
-              </span>
-              <span id="participantCount">Just you</span>
-            </span>
-          </div>
-          <button class="room-pill gs-magic-card" id="copyRoom" type="button" aria-label="Copy room invite link" title="Copy room invite link">
-            <span class="room-pill-status gs-live-dot"></span>
-            <span class="room-pill-label">INVITE</span>
+          <button
+            class="room-pill gs-magic-card"
+            id="copyRoom"
+            type="button"
+            aria-label="Copy room invite link"
+            title="Tap to copy room invite link"
+          >
+            <span class="room-pill-status gs-live-dot" id="roomPillDot"></span>
+            <span class="room-pill-label">ROOM</span>
             <code class="room-pill-code" id="roomCodeDisplay" data-room-code>----</code>
             <svg class="room-pill-icon" viewBox="0 0 24 24" aria-hidden="true">
               <rect x="8" y="8" width="12" height="12" rx="2"></rect>
@@ -65,15 +69,57 @@
         </div>
 
         <div class="topbar-right">
-          <!-- Room Action Buttons -->
           <div class="room-actions-group">
-            <div class="net-mode-toggle glass-panel" role="radiogroup" aria-label="Connection mode: Cloud Relay connects over the internet; Offline Hotspot connects directly on your local Wi-Fi (port 10000)." title="Connection mode: Cloud Relay connects over the internet; Offline Hotspot connects directly on your local Wi-Fi (port 10000).">
-              <button class="net-mode-btn" id="netModeCloud" type="button" role="radio" aria-checked="true" data-active="true" title="Internet signaling relay for remote peers">☁ Cloud</button>
-              <button class="net-mode-btn" id="netModeOffline" type="button" role="radio" aria-checked="false" title="Local Wi-Fi hotspot only (ws://<host>:10000), direct P2P">📡 Offline</button>
-            </div>
-            <button class="header-btn header-btn-primary gs-shimmer-btn" id="btnCreateRoom" type="button" title="Create an encrypted room and get a shareable link">New room</button>
-            <button class="header-btn" id="btnJoinRoom" type="button" title="Join with a 6-digit code or invite link">Join room</button>
-            <button class="header-btn header-btn-icon" id="btnQr" type="button" disabled aria-label="Show 60-second single-use QR invite" title="Show 60-second single-use QR invite">
+            <button
+              class="header-btn header-btn-primary gs-shimmer-btn lobby-only"
+              id="btnCreateRoom"
+              type="button"
+              title="Create an encrypted room"
+            >
+              New room
+            </button>
+            <button
+              class="header-btn lobby-only"
+              id="btnJoinRoom"
+              type="button"
+              title="Join with a room code or invite link"
+            >
+              Join
+            </button>
+
+            <button
+              class="header-btn header-btn-icon room-only"
+              id="btnVideoCall"
+              type="button"
+              disabled
+              aria-label="Start video call"
+              title="Start video call"
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <rect x="3" y="6" width="13" height="12" rx="2"></rect>
+                <path d="m16 10 5-3v10l-5-3"></path>
+              </svg>
+            </button>
+            <button
+              class="header-btn header-btn-icon room-only"
+              id="btnAudioCall"
+              type="button"
+              disabled
+              aria-label="Start audio call"
+              title="Start audio call"
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.127.96.361 1.903.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0 1 22 16.92z"></path>
+              </svg>
+            </button>
+            <button
+              class="header-btn header-btn-icon room-only"
+              id="btnQr"
+              type="button"
+              disabled
+              aria-label="Show 60-second single-use QR invite"
+              title="Show QR invite"
+            >
               <svg viewBox="0 0 24 24" aria-hidden="true">
                 <rect x="3" y="3" width="7" height="7"></rect>
                 <rect x="14" y="3" width="7" height="7"></rect>
@@ -84,16 +130,76 @@
                 <rect x="6" y="17" width="1" height="1"></rect>
               </svg>
             </button>
-            <button class="header-btn header-btn-radar" id="btnBleRadar" type="button" data-radar-state="idle" title="Discover nearby peers over Bluetooth (BLE)">📡 Nearby</button>
-            <button class="header-btn header-btn-toggle" id="btnAutoClear" type="button" data-active="true" aria-pressed="true" title="Automatically admit peers who have your invite link">
-              Auto-admit: ON
-            </button>
-          </div>
 
+            <div class="more-menu-wrap">
+              <button
+                class="header-btn header-btn-icon"
+                id="btnMoreMenu"
+                type="button"
+                aria-haspopup="menu"
+                aria-expanded="false"
+                aria-controls="moreMenu"
+                aria-label="Room and security options"
+                title="More options"
+              >
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <circle cx="12" cy="5" r="1.5" fill="currentColor" stroke="none"></circle>
+                  <circle cx="12" cy="12" r="1.5" fill="currentColor" stroke="none"></circle>
+                  <circle cx="12" cy="19" r="1.5" fill="currentColor" stroke="none"></circle>
+                </svg>
+              </button>
+              <div class="more-menu hidden gs-blur-fade" id="moreMenu" role="menu">
+                <div class="more-menu-section">
+                  <span class="more-menu-label">Connection mode</span>
+                  <div
+                    class="net-mode-toggle"
+                    role="radiogroup"
+                    aria-label="Connection mode: Cloud Relay connects over the internet; Offline Hotspot connects directly on your local Wi-Fi (port 10000)."
+                  >
+                    <button class="net-mode-btn" id="netModeCloud" type="button" role="radio" aria-checked="true" data-active="true">☁ Cloud</button>
+                    <button class="net-mode-btn" id="netModeOffline" type="button" role="radio" aria-checked="false">📡 Offline</button>
+                  </div>
+                </div>
+                <button class="more-menu-item header-btn-radar" id="btnBleRadar" type="button" role="menuitem" data-radar-state="idle">
+                  <span>📡 Nearby Bluetooth</span>
+                </button>
+                <button class="more-menu-item header-btn-toggle" id="btnAutoClear" type="button" role="menuitem" data-active="true" aria-pressed="true">
+                  Auto-admit: ON
+                </button>
+                <button class="more-menu-item" id="btnMenuTelemetry" type="button" role="menuitem">
+                  Connection log
+                </button>
+                <button class="more-menu-item room-only" id="btnLeaveRoom" type="button" role="menuitem">
+                  Leave room
+                </button>
+                <button class="more-menu-item more-menu-item--danger" id="btnNuke" type="button" role="menuitem">
+                  ⚠ Panic wipe
+                </button>
+              </div>
+            </div>
+          </div>
         </div>
       </header>
 
-      <!-- TELEMETRY / SIGNAL STATUS STRIP -->
+      <!-- MINIMIZED CALL BAR (SHOWN WHEN CALL IS ACTIVE & MINIMIZED) -->
+      <div class="call-mini-bar hidden" id="callMiniBar" role="region" aria-label="Active call controls">
+        <button class="call-mini-expand" id="btnExpandCall" type="button">
+          <span class="gs-live-dot call-mini-dot" aria-hidden="true"></span>
+          <span id="callMiniLabel">Call active</span>
+          <time id="callMiniTimer">00:00</time>
+        </button>
+        <div class="call-mini-actions">
+          <button class="icon-toggle icon-toggle--sm" id="btnMiniMute" type="button" aria-label="Toggle microphone">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <rect x="9" y="2" width="6" height="12" rx="3"></rect>
+              <path d="M5 10v2a7 7 0 0 0 14 0v-2m-7 9v3m-4 0h8"></path>
+            </svg>
+          </button>
+          <button class="call-mini-end" id="btnMiniEndCall" type="button" aria-label="End call">End</button>
+        </div>
+      </div>
+
+      <!-- COMPACT TELEMETRY / TIMER STRIP -->
       <div class="telemetry-bar">
         <button class="telemetry-pill" id="telemetryPill" type="button" aria-expanded="false" aria-controls="telemetryDrawer" aria-label="Toggle connection log">
           <span class="telemetry-dot gs-live-dot" aria-hidden="true"></span>
@@ -108,7 +214,7 @@
         </div>
       </div>
 
-      <!-- COLLAPSIBLE TELEMETRY DRAWER (SEPARATE FROM CHAT) -->
+      <!-- COLLAPSIBLE TELEMETRY DRAWER -->
       <aside class="telemetry-drawer collapsed gs-magic-card" id="telemetryDrawer" aria-label="Connection log" aria-expanded="false">
         <div class="telemetry-head">
           <div class="telemetry-heading">
@@ -131,96 +237,40 @@
         </div>
       </aside>
 
-      <!-- MAIN MESSENGER STAGE -->
+      <!-- MAIN CHAT STAGE -->
       <main class="stage" id="chatDrawer">
-        <!-- COMPACT VIDEO STRIP / PICTURE-IN-PICTURE (COLLAPSIBLE / NON-BLOCKING) -->
-        <section class="video-container" id="videoContainer" aria-label="Video feeds">
-          <div class="video-primary gs-border-beam" id="videoPrimaryWrapper">
-            <video id="videoRemote" autoplay playsinline></video>
-            <div class="video-fallback" id="remoteFallback">
-              <span class="fallback-status-dot"></span>
-              <span class="fallback-title" id="remoteTagLabel">Waiting for peer to connect</span>
-            </div>
-            <div class="participant-card-footer">
-              <span class="participant-avatar participant-avatar--peer" id="peerCardAvatar">P</span>
-              <span class="participant-identity">
-                <strong id="peerCardName">Peer</strong>
-                <small id="peerCardStatus">Waiting for peer to join</small>
-              </span>
-              <span class="participant-tag" id="peerCardTag">Waiting</span>
-            </div>
-          </div>
-
-          <div class="video-pip" id="videoPipWrapper" aria-label="Local camera preview">
-            <video id="videoLocal" autoplay playsinline muted></video>
-            <div class="pip-placeholder" aria-hidden="true">
-              <span class="local-avatar">Y</span>
-            </div>
-            <div class="participant-card-footer">
-              <span class="participant-avatar participant-avatar--you">Y</span>
-              <span class="participant-identity">
-                <strong>You</strong>
-                <small id="localCardRole">Waiting for peer</small>
-              </span>
-              <span class="participant-tag" id="localRoleTag">Guest</span>
-            </div>
-          </div>
-        </section>
-
-        <!-- CHAT CONVERSATION CANVAS -->
         <section class="chat-viewport" aria-label="Encrypted ephemeral conversation">
           <div class="chat-banner">
             <span class="chat-banner-lock">🔒</span>
-            <span class="chat-banner-text">AES-256-GCM encrypted · Stored in RAM only · Auto-wipes in 2h</span>
+            <span class="chat-banner-text">AES-256-GCM encrypted · RAM-only · Auto-wipes in 2h</span>
           </div>
+
           <div class="chat-empty-state gs-blur-fade gs-magic-card" id="chatEmptyState">
             <div class="chat-empty-badge">WebRTC P2P · ECDH P-256 · Zero server storage</div>
-            <h2 class="chat-empty-title">Start a private conversation</h2>
-            <p class="chat-empty-body">Messages stay in volatile RAM and vanish when you close the tab or hit Purge.</p>
+            <h1 class="chat-empty-title">Private, ephemeral chat &amp; calls</h1>
+            <p class="chat-empty-body">Messages and keys stay in volatile RAM and vanish when you leave or tap Panic wipe.</p>
+            <div class="lobby-cta-row lobby-only">
+              <button class="button authorize-button gs-shimmer-btn" id="lobbyCreateBtn" type="button">New room</button>
+              <button class="button button-subtle" id="lobbyJoinBtn" type="button">Join with code</button>
+            </div>
             <ol class="chat-empty-steps">
-              <li>Click <strong>New room</strong> to generate a link</li>
-              <li>Share the link or 60s QR code</li>
-              <li>Chat or call once your peer connects</li>
+              <li>Create a room or join with a 6-character code</li>
+              <li>Share the invite link or 60s QR code with your peer</li>
+              <li>Chat or start an encrypted voice/video call</li>
             </ol>
           </div>
-          <div class="chat-log" id="chatLog" aria-live="polite" aria-relevant="additions text" role="log">
-            <!-- Peer & self messages render here -->
-          </div>
+
+          <div class="chat-log" id="chatLog" aria-live="polite" aria-relevant="additions text" role="log"></div>
         </section>
 
-        <!-- DOCKED BOTTOM INPUT AREA (ZERO OVERLAP, SAFE-AREA DOCKED) -->
+        <!-- STICKY BOTTOM COMPOSER BAR -->
         <div class="chat-dock-container">
-          <div class="floating-controls" aria-label="Room controls">
-            <div class="media-actions-group">
-              <button class="icon-toggle" id="btnAudio" type="button" data-active="false" aria-label="Mute or unmute microphone" aria-pressed="false" disabled title="Mute or unmute microphone">
-                <svg viewBox="0 0 24 24" aria-hidden="true">
-                  <rect x="9" y="2" width="6" height="12" rx="3"></rect>
-                  <path d="M5 10v2a7 7 0 0 0 14 0v-2m-7 9v3m-4 0h8"></path>
-                </svg>
-                <span class="sr-only" id="audioState">OFF</span>
-              </button>
-              <button class="icon-toggle" id="btnVideo" type="button" data-active="false" aria-label="Turn camera on or off" aria-pressed="false" disabled title="Turn camera on or off">
-                <svg viewBox="0 0 24 24" aria-hidden="true">
-                  <rect x="3" y="6" width="13" height="12" rx="2"></rect>
-                  <path d="m16 10 5-3v10l-5-3"></path>
-                </svg>
-                <span class="sr-only" id="videoState">OFF</span>
-              </button>
-            </div>
-            <button class="btn-instant-purge" id="btnNuke" type="button" aria-label="Wipe messages, keys, and media on both devices immediately" title="Wipe messages, keys, and media on both devices immediately">
-              <svg viewBox="0 0 24 24" aria-hidden="true">
-                <path d="M12 3 2.8 19a1.4 1.4 0 0 0 1.2 2.1h16a1.4 1.4 0 0 0 1.2-2.1L12 3Z"></path>
-                <path d="M12 9v5m0 3h.01"></path>
-              </svg>
-              <span class="purge-text">Purge</span>
-            </button>
-          </div>
           <form class="chat-compose" id="chatForm" autocomplete="off">
             <div class="compose-input-wrapper">
-              <input
+              <textarea
                 id="chatInput"
                 name="throwaway-no-persist"
-                type="text"
+                rows="1"
                 maxlength="512"
                 disabled
                 autocomplete="off"
@@ -229,10 +279,10 @@
                 spellcheck="false"
                 placeholder="Connect a peer to start chatting..."
                 aria-label="Message to transmit"
-              />
+              ></textarea>
             </div>
             <button class="button-send gs-shimmer-btn" id="chatSendBtn" type="submit" disabled aria-label="Send encrypted message">
-              <span>Send</span>
+              <span class="sr-only">Send</span>
               <svg viewBox="0 0 24 24" aria-hidden="true">
                 <path d="m22 2-11 11M22 2l-7 20-4-9-9-4 20-7z"></path>
               </svg>
@@ -240,7 +290,7 @@
           </form>
         </div>
 
-        <!-- HIDDEN CONTROLS RETAINED FOR ACCESSIBILITY & COMPATIBILITY -->
+        <!-- HIDDEN COMPATIBILITY ELEMENTS -->
         <div class="hidden" aria-hidden="true">
           <button id="closeChat" type="button"></button>
           <button id="btnChat" type="button"></button>
@@ -249,6 +299,12 @@
           <span id="panicState">ARMED</span>
           <span id="radarStatus">SCANNING</span>
           <ul id="radarPeers"></ul>
+          <span id="peerStackAvatar">+</span>
+          <span id="participantCount">Just you</span>
+          <span id="peerCardAvatar">P</span>
+          <span id="peerCardTag">Waiting</span>
+          <span id="localCardRole">Waiting for peer</span>
+          <span id="localRoleTag">Guest</span>
         </div>
       </main>
 
@@ -260,6 +316,103 @@
           <a href="./contact.html">Contact</a>
         </nav>
       </footer>
+    </div>
+
+    <!-- WHATSAPP-STYLE FULL-SCREEN VIDEO / AUDIO CALL OVERLAY -->
+    <div class="call-overlay hidden" id="callOverlay" role="dialog" aria-modal="true" aria-label="Active call" aria-hidden="true">
+      <div class="call-top-bar">
+        <button class="call-top-btn" id="btnMinimizeCall" type="button" aria-label="Minimize call to chat" title="Back to chat">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg>
+        </button>
+        <div class="call-top-info">
+          <strong id="callPeerTitle">Peer</strong>
+          <span id="callStatusLabel">Calling...</span>
+          <time class="call-timer hidden" id="callTimerDisplay">00:00</time>
+        </div>
+        <span class="call-e2ee-pill">🔒 E2EE</span>
+      </div>
+
+      <section class="video-container" id="videoContainer" aria-label="Video feeds">
+        <div class="video-primary gs-border-beam" id="videoPrimaryWrapper">
+          <video id="videoRemote" autoplay playsinline></video>
+          <div class="video-fallback" id="remoteFallback">
+            <div class="call-audio-avatar" id="callAudioAvatar">P</div>
+            <span class="fallback-title" id="remoteTagLabel">Connecting encrypted stream...</span>
+          </div>
+        </div>
+
+        <div class="video-pip" id="videoPipWrapper" aria-label="Local camera preview">
+          <video id="videoLocal" autoplay playsinline muted></video>
+          <div class="pip-placeholder" aria-hidden="true">
+            <span class="local-avatar">Y</span>
+          </div>
+          <button class="pip-flip-btn" id="btnPipFlipCamera" type="button" aria-label="Flip camera" title="Flip camera">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M20 7h-3l-2-2H9L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2Z"></path>
+              <path d="m9 13 3-3 3 3m-3-3v6"></path>
+            </svg>
+          </button>
+        </div>
+      </section>
+
+      <div class="call-controls-dock" aria-label="Call controls">
+        <button class="call-ctrl-btn" id="btnAudio" type="button" data-active="false" aria-label="Mute or unmute microphone" aria-pressed="false" title="Mute / Unmute">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <rect x="9" y="2" width="6" height="12" rx="3"></rect>
+            <path d="M5 10v2a7 7 0 0 0 14 0v-2m-7 9v3m-4 0h8"></path>
+          </svg>
+          <span class="sr-only" id="audioState">OFF</span>
+        </button>
+
+        <button class="call-ctrl-btn" id="btnVideo" type="button" data-active="false" aria-label="Turn camera on or off" aria-pressed="false" title="Camera On / Off">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <rect x="3" y="6" width="13" height="12" rx="2"></rect>
+            <path d="m16 10 5-3v10l-5-3"></path>
+          </svg>
+          <span class="sr-only" id="videoState">OFF</span>
+        </button>
+
+        <button class="call-ctrl-btn" id="btnFlipCamera" type="button" aria-label="Flip front/back camera" title="Flip camera">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M3 12a9 9 0 0 1 15-6.7L21 8"></path>
+            <path d="M21 3v5h-5"></path>
+            <path d="M21 12a9 9 0 0 1-15 6.7L3 16"></path>
+            <path d="M3 21v-5h5"></path>
+          </svg>
+        </button>
+
+        <button class="call-ctrl-btn call-ctrl-btn--end" id="btnEndCall" type="button" aria-label="End call" title="End call">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.127.96.361 1.903.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0 1 22 16.92z"></path>
+          </svg>
+        </button>
+      </div>
+    </div>
+
+    <!-- INCOMING CALL OVERLAY -->
+    <div class="incoming-call-overlay hidden" id="incomingCallModal" role="alertdialog" aria-modal="true" aria-labelledby="incomingCallTitle" aria-hidden="true">
+      <div class="incoming-call-card glass-panel gs-blur-fade">
+        <div class="incoming-call-pulse">
+          <div class="call-audio-avatar">P</div>
+        </div>
+        <span class="eyebrow">Encrypted P2P Call</span>
+        <h2 id="incomingCallTitle">Incoming video call</h2>
+        <p class="incoming-call-sub" id="incomingCallPeer">Peer is calling you</p>
+        <div class="incoming-call-actions">
+          <button class="incoming-btn incoming-btn--decline" id="btnDeclineCall" type="button" aria-label="Decline call">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M18 6 6 18M6 6l12 12"></path>
+            </svg>
+            <span>Decline</span>
+          </button>
+          <button class="incoming-btn incoming-btn--accept gs-shimmer-btn" id="btnAcceptCall" type="button" aria-label="Accept call">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.127.96.361 1.903.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0 1 22 16.92z"></path>
+            </svg>
+            <span>Accept</span>
+          </button>
+        </div>
+      </div>
     </div>
 
     <!-- MODAL: OFFLINE QR ANSWER SCANNER -->

@@ -39,6 +39,7 @@ import {
   BleRadarView,
   QrAnswerScannerView,
   bindMagicCards,
+  showToast,
 } from "./ui/renderView.js";
 import { renderQrCode } from "./ui/qrEncoder.js";
 
@@ -48,6 +49,8 @@ const els = {
   roomCode: $("roomCodeDisplay"),
   peerAvatar: $("peerCardAvatar"),
   peerStackAvatar: $("peerStackAvatar"),
+  peerStatusDot: $("peerStatusDot"),
+  headerStatusText: $("headerStatusText"),
   peerCard: $("videoPrimaryWrapper"),
   peerCardName: $("peerCardName"),
   peerCardStatus: $("peerCardStatus"),
@@ -58,6 +61,14 @@ const els = {
   copyRoom: $("copyRoom"),
   btnCreateRoom: $("btnCreateRoom"),
   btnJoinRoom: $("btnJoinRoom"),
+  lobbyCreateBtn: $("lobbyCreateBtn"),
+  lobbyJoinBtn: $("lobbyJoinBtn"),
+  btnVideoCall: $("btnVideoCall"),
+  btnAudioCall: $("btnAudioCall"),
+  btnMoreMenu: $("btnMoreMenu"),
+  moreMenu: $("moreMenu"),
+  btnMenuTelemetry: $("btnMenuTelemetry"),
+  btnLeaveRoom: $("btnLeaveRoom"),
   closeChat: $("closeChat"),
   timerDisplay: $("timerDisplay"),
   btnNuke: $("btnNuke"),
@@ -74,6 +85,27 @@ const els = {
   radarPeers: $("radarPeers"),
   btnAudio: $("btnAudio"),
   btnVideo: $("btnVideo"),
+  btnFlipCamera: $("btnFlipCamera"),
+  btnPipFlipCamera: $("btnPipFlipCamera"),
+  btnEndCall: $("btnEndCall"),
+  btnMinimizeCall: $("btnMinimizeCall"),
+  callOverlay: $("callOverlay"),
+  callPeerTitle: $("callPeerTitle"),
+  callStatusLabel: $("callStatusLabel"),
+  callTimerDisplay: $("callTimerDisplay"),
+  callAudioAvatar: $("callAudioAvatar"),
+  callMiniBar: $("callMiniBar"),
+  btnExpandCall: $("btnExpandCall"),
+  callMiniLabel: $("callMiniLabel"),
+  callMiniTimer: $("callMiniTimer"),
+  btnMiniMute: $("btnMiniMute"),
+  btnMiniEndCall: $("btnMiniEndCall"),
+  incomingCallModal: $("incomingCallModal"),
+  incomingCallTitle: $("incomingCallTitle"),
+  incomingCallPeer: $("incomingCallPeer"),
+  btnAcceptCall: $("btnAcceptCall"),
+  btnDeclineCall: $("btnDeclineCall"),
+  toastContainer: $("toastContainer"),
   btnChat: $("btnChat"),
   btnPanic: $("btnPanic"),
   btnQr: $("btnQr"),
@@ -85,7 +117,6 @@ const els = {
   qrScanStatus: $("qrScanStatus"),
   btnQrScanCancel: $("btnQrScanCancel"),
   radarOverlay: $("radarOverlay"),
-  roomHeadingMembers: document.querySelector(".room-heading-members"),
   audioState: $("audioState"),
   videoState: $("videoState"),
   chatState: $("chatState"),
@@ -211,6 +242,8 @@ function setChatControlsEnabled(enabled) {
       : "Connect a peer to start chatting...";
   }
   if (els.chatSendBtn) els.chatSendBtn.disabled = !enabled;
+  if (els.btnVideoCall) els.btnVideoCall.disabled = !enabled;
+  if (els.btnAudioCall) els.btnAudioCall.disabled = !enabled;
 }
 
 /* ---------------- module instances ---------------- */
@@ -243,6 +276,7 @@ const rtc = new WebRTCManager({
   onCryptoReady: (role) => {
     notifyCryptoReady();
     chat.system(`ephemeral cipher locked (AES-256-GCM // ${role})`);
+    chat.pill("🔒 End-to-end encrypted (AES-256-GCM)");
   },
   onChatMessage: (entry) =>
     chat.append(entry.sender, entry.text, { kind: entry.kind }),
@@ -259,6 +293,21 @@ const rtc = new WebRTCManager({
     updateParticipantPresence(false);
     setChatControlsEnabled(false);
     removeWebRtcRadarPeer();
+    if (callState !== "idle") void endCall(true);
+  },
+  onCallInvite: ({ callType }) => handleIncomingCall(callType || "video"),
+  onCallAccept: ({ callType }) => handleCallAccepted(callType || "video"),
+  onCallDecline: ({ reason }) => {
+    showToast(els.toastContainer, `Call ${reason || "declined"}`, "warn");
+    void endCall(true);
+  },
+  onCallEnd: () => {
+    chat.pill("Call ended");
+    void endCall(true);
+  },
+  onRemoteTrack: (stream) => {
+    if (els.videoRemote) rtc.bindRemoteVideo(els.videoRemote);
+    renderRemoteState(els.remoteFallback, stream, "connected");
   },
   onRoundTripTime: (rttMs) => updateWebRtcRadarPeer(rttMs),
   onIceConnectionState: (state) => {
@@ -317,8 +366,13 @@ let roomCode = null;
 let chatOpen = false;
 let telemetryOpen = false;
 let inviteModalOpen = false;
+let moreMenuOpen = false;
 let cryptoHandshakePromise = null;
 let AUTO_CLEAR_PEERS = true;
+let callState = "idle"; // "idle" | "outgoing" | "incoming" | "active"
+let activeCallType = "video";
+let callStartedAt = 0;
+let callTimerInterval = null;
 
 function toggleAutoClear(value) {
   AUTO_CLEAR_PEERS = typeof value === "boolean" ? value : !AUTO_CLEAR_PEERS;
@@ -565,6 +619,7 @@ async function handleCreateRoom() {
     roomToken = generateInviteToken();
     roomIsHost = true;
     hostJoined = false;
+    document.body.classList.add("in-room");
     updateParticipantPresence(false);
     renderRoomCode(els.roomCode, roomCode);
     chat.system(`room ${roomCode} created — link valid 2 hours`);
@@ -572,17 +627,16 @@ async function handleCreateRoom() {
 
     await connectAndArm(roomCode, { token: roomToken, isHost: true });
 
-    // As initiator we create the peer connection + data channel now,
-    // and fire the offer the moment the peer joins.
-    setStatus("ACQUIRING MEDIA...", "pending");
-    await setupLocalMedia();
     startNativeProximityScan();
     rtc.createPeerConnection(media.stream, { initiator: true });
-    setChatControlsEnabled(true);
+    setChatControlsEnabled(false);
     chat.system("awaiting peer — offer queued");
     setStatus("AWAITING LINK", "idle");
+    showToast(els.toastContainer, `Room ${roomCode} created`);
   } catch (err) {
+    document.body.classList.remove("in-room");
     chat.system(`create failed: ${err.message}`);
+    showToast(els.toastContainer, `Could not create room: ${err.message}`, "error");
     setStatus("AWAITING LINK", "idle");
   }
 }
@@ -591,7 +645,7 @@ async function handleCreateRoom() {
 async function handleJoinRoom(inputInvite, inputToken) {
   let raw = inputInvite;
   if (!raw && !inputToken) {
-    raw = window.prompt("Enter Room Code (e.g. 123456) or paste Host QR Invite URL:");
+    raw = window.prompt("Enter Room Code (e.g. ABC234) or paste Host Invite URL:");
   }
   if (!raw && !inputToken) return;
 
@@ -602,16 +656,19 @@ async function handleJoinRoom(inputInvite, inputToken) {
 
   if (!invite || !invite.roomId) {
     chat.system("invalid room code or invite URL; provide a valid room code or scan host QR");
+    showToast(els.toastContainer, "Invalid room code or invite link", "warn");
     return;
   }
 
   const { roomId: code, token, isCodeOnly } = invite;
   if (!/^[A-Za-z0-9_-]{1,64}$/.test(code)) {
     chat.system("room code contains invalid characters");
+    showToast(els.toastContainer, "Room code contains invalid characters", "warn");
     return;
   }
   if (token && !/^[A-Za-z0-9_-]{1,64}$/.test(token)) {
     chat.system("invite token is malformed");
+    showToast(els.toastContainer, "Invite token is malformed", "warn");
     return;
   }
 
@@ -620,6 +677,7 @@ async function handleJoinRoom(inputInvite, inputToken) {
     roomToken = token || null;
     roomIsHost = false;
     hostJoined = false;
+    document.body.classList.add("in-room");
     renderRoomCode(els.roomCode, code);
 
     if (isCodeOnly || !token) {
@@ -632,25 +690,42 @@ async function handleJoinRoom(inputInvite, inputToken) {
 
     await connectAndArm(code, { token: roomToken, isHost: false });
     showPendingApproval();
-    setChatControlsEnabled(true);
+    setChatControlsEnabled(false);
     chat.system("awaiting host clearance & WebRTC negotiation…");
-
-    // Pre-acquire camera/mic in background so media is immediately ready when offer arrives
-    setupLocalMedia()
-      .then((res) => {
-        const stream = res?.stream || media.stream;
-        if (!rtc.pc) {
-          rtc.createPeerConnection(stream, { initiator: false });
-        } else if (stream) {
-          rtc.attachLocalStream(stream);
-        }
-      })
-      .catch((err) => console.warn("[app] pre-join media warning:", err));
+    if (!rtc.pc) {
+      rtc.createPeerConnection(media.stream, { initiator: false });
+    }
   } catch (err) {
+    document.body.classList.remove("in-room");
     chat.system(`join failed: ${err.message}`);
+    showToast(els.toastContainer, `Join failed: ${err.message}`, "error");
     setStatus("AWAITING LINK", "idle");
     hidePendingApproval();
   }
+}
+
+async function handleLeaveRoom() {
+  toggleMoreMenu(false);
+  if (callState !== "idle") await endCall(false);
+  if (signaling.room) signaling.leaveRoom();
+  signaling.disconnect();
+  stopSession();
+  rtc.closePeerConnection();
+  media.teardown();
+  sessionCrypto.zeroize();
+  volatileBuffer.wipeStore();
+  chat.flush();
+  clearInviteState();
+  clearKnockRequest();
+  hidePendingApproval();
+  clearRadarPeers();
+  roomCode = null;
+  document.body.classList.remove("in-room", "in-call");
+  renderRoomCode(els.roomCode, "----");
+  renderCountdown(els.timerDisplay, SESSION_TTL_MS);
+  setChatControlsEnabled(false);
+  setStatus("AWAITING LINK", "idle");
+  showToast(els.toastContainer, "Left room · session cleared");
 }
 
 /** SEND MESSAGE — over the ephemeral data channel with auto-flush queueing. */
@@ -676,13 +751,25 @@ async function handleSendMessage(text) {
 async function handleToggleMedia(kind) {
   let enabled;
   if (kind === "audio") {
-    enabled = media.toggleMute();
+    if (!media.stream || media.stream.getAudioTracks().length === 0) {
+      const res = await media.acquire({ video: false, audio: true });
+      if (!res.stream) {
+        showToast(els.toastContainer, media.describeFailure(), "error");
+        return false;
+      }
+      if (rtc.pc) rtc.attachLocalStream(res.stream);
+      const track = res.stream.getAudioTracks()[0] || null;
+      if (track) await rtc.setLocalAudioTrack?.(track);
+      enabled = true;
+    } else {
+      enabled = media.toggleMute();
+    }
   } else {
     enabled = !media.videoEnabled;
     try {
       if (enabled) {
         const cameraStream = await navigator.mediaDevices.getUserMedia({
-          video: true,
+          video: { facingMode: media.facingMode || "user" },
           audio: false,
         });
         const [track] = cameraStream.getVideoTracks();
@@ -692,8 +779,7 @@ async function handleToggleMedia(kind) {
         media.stream.addTrack(track);
         media.mode = media.stream.getAudioTracks().length ? "full" : "video-only";
         await rtc.setLocalVideoTrack(track);
-        els.videoLocal.srcObject = media.stream;
-        els.videoLocal.play?.().catch(() => {});
+        rtc.bindLocalVideo?.(els.videoLocal, media.stream);
       } else {
         const tracks = media.stream?.getVideoTracks() || [];
         let detachError = null;
@@ -718,19 +804,25 @@ async function handleToggleMedia(kind) {
       }
     } catch (error) {
       console.warn("[app] camera toggle failed:", error?.name || error?.message);
-      chat.system(`camera ${enabled ? "could not start" : "could not stop"}: ${error.message}`);
+      const msg = error?.name === "NotAllowedError"
+        ? "Camera permission denied"
+        : error?.message || "Camera error";
+      chat.system(`camera ${enabled ? "could not start" : "could not stop"}: ${msg}`);
+      showToast(els.toastContainer, msg, "error");
       enabled = media.videoEnabled;
     }
-    const localPip = els.videoLocal.closest(".video-pip");
+    const localPip = els.videoLocal?.closest(".video-pip");
     localPip?.classList.add("has-media");
     localPip?.classList.toggle("has-video", enabled);
-    els.btnVideo.disabled = false;
+    if (els.btnVideo) els.btnVideo.disabled = false;
   }
   const btn = kind === "audio" ? els.btnAudio : els.btnVideo;
   const stateEl = kind === "audio" ? els.audioState : els.videoState;
   renderMediaToggle(btn, stateEl, enabled);
+  if (kind === "audio" && els.btnMiniMute) {
+    renderMediaToggle(els.btnMiniMute, null, enabled);
+  }
 
-  // Inform the peer over the data channel (it will see the tracks go dark).
   void rtc.sendPacket({
     type: "media-state",
     sender: signaling.peerId,
@@ -744,6 +836,213 @@ async function handleToggleMedia(kind) {
           : "video-off",
   });
   return enabled;
+}
+
+/* ============================================================
+ * WHATSAPP-STYLE CALL FLOW (VOICE / VIDEO / FLIP / MINIMIZE)
+ * ============================================================ */
+
+function formatCallDuration(ms) {
+  const s = Math.max(0, Math.floor(ms / 1000));
+  const m = String(Math.floor(s / 60)).padStart(2, "0");
+  const sec = String(s % 60).padStart(2, "0");
+  return `${m}:${sec}`;
+}
+
+function startCallTimer() {
+  stopCallTimer();
+  callStartedAt = Date.now();
+  const update = () => {
+    const formatted = formatCallDuration(Date.now() - callStartedAt);
+    if (els.callTimerDisplay) {
+      els.callTimerDisplay.textContent = formatted;
+      els.callTimerDisplay.classList.remove("hidden");
+    }
+    if (els.callMiniTimer) els.callMiniTimer.textContent = formatted;
+  };
+  update();
+  callTimerInterval = setInterval(update, 1000);
+}
+
+function stopCallTimer() {
+  if (callTimerInterval !== null) {
+    clearInterval(callTimerInterval);
+    callTimerInterval = null;
+  }
+  callStartedAt = 0;
+  els.callTimerDisplay?.classList.add("hidden");
+}
+
+function syncCallUiMedia() {
+  const hasVideo = Boolean(
+    media.stream?.getVideoTracks().some((t) => t.readyState === "live" && t.enabled),
+  );
+  const localPip = els.videoLocal?.closest(".video-pip");
+  localPip?.classList.add("has-media");
+  localPip?.classList.toggle("has-video", hasVideo);
+  if (els.videoLocal) {
+    els.videoLocal.classList.toggle("is-back-camera", media.facingMode === "environment");
+  }
+  renderMediaToggle(els.btnAudio, els.audioState, media.audioEnabled);
+  renderMediaToggle(els.btnVideo, els.videoState, media.videoEnabled);
+  if (els.btnMiniMute) renderMediaToggle(els.btnMiniMute, null, media.audioEnabled);
+  if (els.btnAudio) els.btnAudio.disabled = false;
+  if (els.btnVideo) els.btnVideo.disabled = false;
+}
+
+function openCallOverlay(statusText) {
+  document.body.classList.add("in-call");
+  els.callMiniBar?.classList.add("hidden");
+  els.callOverlay?.classList.remove("hidden");
+  els.callOverlay?.setAttribute("aria-hidden", "false");
+  const peerLabel = els.peerCardName?.textContent || "Peer";
+  if (els.callPeerTitle) els.callPeerTitle.textContent = peerLabel;
+  if (els.callAudioAvatar) {
+    els.callAudioAvatar.textContent = peerLabel.slice(0, 1).toUpperCase() || "P";
+  }
+  if (els.callStatusLabel) els.callStatusLabel.textContent = statusText;
+  if (els.callMiniLabel) {
+    els.callMiniLabel.textContent =
+      activeCallType === "video" ? "Video call" : "Voice call";
+  }
+  syncCallUiMedia();
+}
+
+async function startCall(callType = "video") {
+  if (rtc.dataChannel?.readyState !== "open") {
+    showToast(els.toastContainer, "Connect with a peer before calling", "warn");
+    return;
+  }
+  if (callState !== "idle") {
+    expandCall();
+    return;
+  }
+  activeCallType = callType;
+  const res = await media.acquire({ video: callType === "video", audio: true });
+  if (!res.stream) {
+    showToast(els.toastContainer, media.describeFailure(), "error");
+    return;
+  }
+  if (callType === "video" && res.mode === "audio-only") {
+    showToast(els.toastContainer, "Camera unavailable — starting voice call", "warn");
+    activeCallType = "audio";
+  }
+  if (rtc.pc) rtc.attachLocalStream(res.stream);
+  rtc.bindLocalVideo?.(els.videoLocal, res.stream);
+  rtc.bindRemoteVideo?.(els.videoRemote);
+
+  callState = "outgoing";
+  openCallOverlay("Calling...");
+  await rtc.sendCallInvite?.(activeCallType);
+}
+
+function handleIncomingCall(callType = "video") {
+  if (callState !== "idle") {
+    void rtc.sendCallDecline?.("busy");
+    return;
+  }
+  activeCallType = callType;
+  callState = "incoming";
+  const peerLabel = els.peerCardName?.textContent || "Peer";
+  if (els.incomingCallTitle) {
+    els.incomingCallTitle.textContent =
+      callType === "video" ? "Incoming video call" : "Incoming voice call";
+  }
+  if (els.incomingCallPeer) {
+    els.incomingCallPeer.textContent = `${peerLabel} · End-to-end encrypted`;
+  }
+  els.incomingCallModal?.classList.remove("hidden");
+  els.incomingCallModal?.setAttribute("aria-hidden", "false");
+}
+
+async function acceptIncomingCall() {
+  els.incomingCallModal?.classList.add("hidden");
+  els.incomingCallModal?.setAttribute("aria-hidden", "true");
+  const res = await media.acquire({ video: activeCallType === "video", audio: true });
+  if (!res.stream) {
+    showToast(els.toastContainer, media.describeFailure(), "error");
+  } else {
+    if (rtc.pc) rtc.attachLocalStream(res.stream);
+    rtc.bindLocalVideo?.(els.videoLocal, res.stream);
+  }
+  rtc.bindRemoteVideo?.(els.videoRemote);
+  callState = "active";
+  openCallOverlay("Encrypted call");
+  startCallTimer();
+  await rtc.sendCallAccept?.(activeCallType);
+}
+
+async function declineIncomingCall() {
+  els.incomingCallModal?.classList.add("hidden");
+  els.incomingCallModal?.setAttribute("aria-hidden", "true");
+  callState = "idle";
+  await rtc.sendCallDecline?.("declined");
+}
+
+function handleCallAccepted(callType = "video") {
+  if (callState !== "outgoing") return;
+  activeCallType = callType;
+  callState = "active";
+  if (els.callStatusLabel) els.callStatusLabel.textContent = "Encrypted call";
+  startCallTimer();
+}
+
+async function handleFlipCamera() {
+  if (typeof media.flipCamera !== "function") return;
+  const res = await media.flipCamera();
+  if (res.switched && res.track) {
+    await rtc.setLocalVideoTrack(res.track);
+    rtc.bindLocalVideo?.(els.videoLocal, media.stream);
+    syncCallUiMedia();
+    showToast(
+      els.toastContainer,
+      res.facingMode === "environment" ? "Switched to back camera" : "Switched to front camera",
+    );
+  } else {
+    showToast(
+      els.toastContainer,
+      res.error?.message || "Only one camera available",
+      "warn",
+    );
+  }
+}
+
+function minimizeCall() {
+  if (callState === "idle") return;
+  els.callOverlay?.classList.add("hidden");
+  els.callOverlay?.setAttribute("aria-hidden", "true");
+  els.callMiniBar?.classList.remove("hidden");
+}
+
+function expandCall() {
+  if (callState === "idle") return;
+  els.callMiniBar?.classList.add("hidden");
+  els.callOverlay?.classList.remove("hidden");
+  els.callOverlay?.setAttribute("aria-hidden", "false");
+}
+
+async function endCall(isRemote = false) {
+  if (callState === "idle") return;
+  const wasActive = callState === "active" || callState === "outgoing";
+  callState = "idle";
+  stopCallTimer();
+  document.body.classList.remove("in-call");
+  els.callOverlay?.classList.add("hidden");
+  els.callOverlay?.setAttribute("aria-hidden", "true");
+  els.callMiniBar?.classList.add("hidden");
+  els.incomingCallModal?.classList.add("hidden");
+  els.incomingCallModal?.setAttribute("aria-hidden", "true");
+
+  if (!isRemote && wasActive) {
+    await rtc.sendCallEnd?.("ended");
+  }
+  await rtc.setLocalVideoTrack(null).catch(() => {});
+  await rtc.setLocalAudioTrack?.(null).catch(() => {});
+  media.teardown();
+  if (els.videoLocal) els.videoLocal.srcObject = null;
+  if (els.videoRemote) els.videoRemote.srcObject = null;
+  els.videoLocal?.closest(".video-pip")?.classList.remove("has-video");
+  renderRemoteState(els.remoteFallback, null);
 }
 
 /* ============================================================
@@ -830,6 +1129,7 @@ async function setupLocalMedia() {
 /** Offer fired when the first remote peer appears in the room. */
 signaling.onPeerJoined = (peerId) => {
   chat.system(`peer ${short(peerId)} joined`);
+  chat.pill("Peer joined");
   clearKnockRequest();
   rtc.remotePeerId = peerId;
   if (rtc.isInitiator && rtc.pc) {
@@ -843,25 +1143,19 @@ signaling.onPeerJoined = (peerId) => {
 signaling.onJoined = (_roomId, _peerId, peers, isHost) => {
   roomIsHost = isHost;
   hostJoined = isHost;
+  document.body.classList.add("in-room");
   if (isHost && els.btnQr) els.btnQr.disabled = false;
   if (!isHost) {
     hidePendingApproval();
     const hostPeerId = peers[0];
     if (hostPeerId) rtc.remotePeerId = hostPeerId;
-    setupLocalMedia()
-      .then((res) => {
-        const stream = res?.stream || media.stream;
-        if (!rtc.pc) {
-          rtc.createPeerConnection(stream, {
-            remotePeerId: hostPeerId,
-            initiator: false,
-          });
-        } else if (stream) {
-          rtc.attachLocalStream(stream);
-        }
-        startNativeProximityScan();
-      })
-      .catch((error) => chat.system(`media setup failed: ${error.message}`));
+    if (!rtc.pc) {
+      rtc.createPeerConnection(media.stream, {
+        remotePeerId: hostPeerId,
+        initiator: false,
+      });
+    }
+    startNativeProximityScan();
   }
   chat.system(`signaling joined — ${peers.length} peer(s) present`);
 };
@@ -934,7 +1228,9 @@ signaling.onError = (error) => {
 
 signaling.onPeerLeft = (peerId) => {
   chat.system(`peer ${short(peerId)} left`);
+  chat.pill("Peer left the room");
   if (peerId === rtc.remotePeerId) {
+    if (callState !== "idle") void endCall(true);
     rtc.closePeerConnection();
     setChatControlsEnabled(false);
     removeWebRtcRadarPeer();
@@ -1018,7 +1314,11 @@ function executePanic(isRemote = false) {
 
 function reinitializeSession() {
   els.purgeOverlay?.classList.add("hidden");
-  els.btnPanic.dataset.active = "false";
+  if (els.btnPanic) els.btnPanic.dataset.active = "false";
+  callState = "idle";
+  stopCallTimer();
+  document.body.classList.remove("in-room", "in-call");
+  toggleMoreMenu(false);
   toggleTelemetry(false);
   volatileBuffer.wipeStore();
   chat.flush();
@@ -1029,7 +1329,7 @@ function reinitializeSession() {
   clearInviteState();
   clearKnockRequest();
   hidePendingApproval();
-  els.remoteFallback.classList.remove("hidden");
+  els.remoteFallback?.classList.remove("hidden");
   document.querySelector(".video-primary")?.classList.remove("has-remote");
   setStatus("AWAITING LINK", "idle");
   autoPurge.reinitialize();
@@ -1068,7 +1368,9 @@ document.addEventListener("keydown", (event) => {
       toggleChat();
       break;
     case "escape":
-      if (inviteModalOpen) {
+      if (moreMenuOpen) {
+        toggleMoreMenu(false);
+      } else if (inviteModalOpen) {
         hideInviteModal();
       } else if (chatOpen) {
         toggleChat();
@@ -1101,19 +1403,99 @@ function toggleTelemetry(open) {
   }
 }
 
+function toggleMoreMenu(open) {
+  moreMenuOpen = typeof open === "boolean" ? open : !moreMenuOpen;
+  els.moreMenu?.classList.toggle("hidden", !moreMenuOpen);
+  els.btnMoreMenu?.setAttribute("aria-expanded", String(moreMenuOpen));
+}
+
+els.btnMoreMenu?.addEventListener("click", (e) => {
+  e.stopPropagation();
+  toggleMoreMenu();
+});
+
+document.addEventListener("click", (e) => {
+  if (
+    moreMenuOpen &&
+    !els.moreMenu?.contains(e.target) &&
+    !els.btnMoreMenu?.contains(e.target)
+  ) {
+    toggleMoreMenu(false);
+  }
+});
+
+els.btnMenuTelemetry?.addEventListener("click", () => {
+  toggleMoreMenu(false);
+  toggleTelemetry();
+});
+
+els.btnLeaveRoom?.addEventListener("click", () => {
+  void handleLeaveRoom();
+});
+
 els.btnCreateRoom.addEventListener("click", () => {
   if (els.btnCreateRoom) els.btnCreateRoom.disabled = true;
   setTimeout(() => {
     handleCreateRoom().finally(() => {
-      if (els.btnCreateRoom && !signaling.isConnected) {
-        els.btnCreateRoom.disabled = false;
-      }
+      if (els.btnCreateRoom) els.btnCreateRoom.disabled = false;
     });
   }, 0);
 });
 
+els.lobbyCreateBtn?.addEventListener("click", () => {
+  void handleCreateRoom();
+});
+
 els.btnJoinRoom.addEventListener("click", () => {
   setTimeout(() => handleJoinRoom(), 0);
+});
+
+els.lobbyJoinBtn?.addEventListener("click", () => {
+  setTimeout(() => handleJoinRoom(), 0);
+});
+
+els.btnVideoCall?.addEventListener("click", () => {
+  void startCall("video");
+});
+
+els.btnAudioCall?.addEventListener("click", () => {
+  void startCall("audio");
+});
+
+els.btnFlipCamera?.addEventListener("click", () => {
+  void handleFlipCamera();
+});
+
+els.btnPipFlipCamera?.addEventListener("click", () => {
+  void handleFlipCamera();
+});
+
+els.btnMinimizeCall?.addEventListener("click", () => {
+  minimizeCall();
+});
+
+els.btnExpandCall?.addEventListener("click", () => {
+  expandCall();
+});
+
+els.btnEndCall?.addEventListener("click", () => {
+  void endCall(false);
+});
+
+els.btnMiniEndCall?.addEventListener("click", () => {
+  void endCall(false);
+});
+
+els.btnMiniMute?.addEventListener("click", () => {
+  void handleToggleMedia("audio");
+});
+
+els.btnAcceptCall?.addEventListener("click", () => {
+  void acceptIncomingCall();
+});
+
+els.btnDeclineCall?.addEventListener("click", () => {
+  void declineIncomingCall();
 });
 
 els.btnQr.addEventListener("click", () => {
@@ -1146,6 +1528,7 @@ els.copyRoom.addEventListener("click", () => {
   inviteUrl.hash = `join=${encodeURIComponent(roomCode)}${hostToken}`;
   navigator.clipboard.writeText(inviteUrl.toString()).then(() => {
     chat.system("room invite link copied to clipboard");
+    showToast(els.toastContainer, `Invite link copied (${roomCode})`);
     const codeEl = els.roomCode;
     if (codeEl) {
       const orig = codeEl.textContent;
@@ -1185,7 +1568,7 @@ els.telemetryClearBtn?.addEventListener("click", () => {
 const bleRadar = new BleRadarView(
   els.btnBleRadar,
   els.radarOverlay,
-  els.roomHeadingMembers,
+  null,
 );
 
 /* ---------------- transport mode toggle (Cloud / Offline) ---------------- */
@@ -1263,6 +1646,19 @@ els.btnQrScanCancel?.addEventListener("click", closeQrAnswerScan);
 
 els.btnAutoClear?.addEventListener("click", () => {
   toggleAutoClear();
+});
+
+els.chatInput?.addEventListener("keydown", (event) => {
+  if (event.key === "Enter" && !event.shiftKey) {
+    event.preventDefault();
+    els.chatForm?.requestSubmit();
+  }
+});
+
+els.chatInput?.addEventListener("input", () => {
+  if (!els.chatInput) return;
+  els.chatInput.style.height = "auto";
+  els.chatInput.style.height = `${Math.min(els.chatInput.scrollHeight, 104)}px`;
 });
 
 els.chatForm.addEventListener("submit", async (event) => {

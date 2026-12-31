@@ -35,6 +35,10 @@ const CONTROL_PACKET_TYPES = new Set([
   "crypto-handshake-reply",
   "FORCE_REMOTE_PURGE",
   "purge",
+  "call-invite",
+  "call-accept",
+  "call-decline",
+  "call-end",
 ]);
 
 /**
@@ -89,6 +93,10 @@ const PACKET_TYPES = new Set([
   "crypto-handshake-reply",
   "FORCE_REMOTE_PURGE",
   "purge",
+  "call-invite",
+  "call-accept",
+  "call-decline",
+  "call-end",
 ]);
 
 export class WebRTCManager {
@@ -121,6 +129,7 @@ export class WebRTCManager {
     /** @type {MediaStream|null} local stream added to the connection */
     this.localStream = null;
     this._videoSender = null;
+    this._audioSender = null;
     /** @type {MediaStream} aggregate remote stream */
     this.remoteStream = new MediaStream();
 
@@ -133,6 +142,11 @@ export class WebRTCManager {
     this.onRoundTripTime = options.onRoundTripTime || null;
     this.onPurge = options.onPurge || null;
     this.onCryptoReady = options.onCryptoReady || null;
+    this.onRemoteTrack = options.onRemoteTrack || null;
+    this.onCallInvite = options.onCallInvite || null;
+    this.onCallAccept = options.onCallAccept || null;
+    this.onCallDecline = options.onCallDecline || null;
+    this.onCallEnd = options.onCallEnd || null;
 
     this._pendingCandidates = []; // ICE arriving before remote description
     this._remoteDescSet = false;
@@ -217,11 +231,13 @@ export class WebRTCManager {
     // Local media out.
     this.localStream = localStream;
     this._videoSender = null;
+    this._audioSender = null;
     if (localStream) {
       for (const track of localStream.getTracks()) {
         try {
           const sender = this.pc.addTrack(track, localStream);
           if (track.kind === "video") this._videoSender = sender;
+          if (track.kind === "audio") this._audioSender = sender;
         } catch (err) {
           console.warn("[webrtc] failed to add track:", err);
         }
@@ -229,6 +245,11 @@ export class WebRTCManager {
     }
     if (!this._videoSender && typeof this.pc.addTransceiver === "function") {
       this._videoSender = this.pc.addTransceiver("video", {
+        direction: "sendrecv",
+      }).sender;
+    }
+    if (!this._audioSender && typeof this.pc.addTransceiver === "function") {
+      this._audioSender = this.pc.addTransceiver("audio", {
         direction: "sendrecv",
       }).sender;
     }
@@ -262,10 +283,19 @@ export class WebRTCManager {
         this._videoSender.replaceTrack(track).catch((err) => {
           console.warn("[webrtc] video sender replacement failed:", err?.name || err?.message);
         });
+      } else if (
+        track.kind === "audio" &&
+        this._audioSender?.track === null &&
+        typeof this._audioSender.replaceTrack === "function"
+      ) {
+        this._audioSender.replaceTrack(track).catch((err) => {
+          console.warn("[webrtc] audio sender replacement failed:", err?.name || err?.message);
+        });
       } else if (!alreadyAdded) {
         try {
           const sender = this.pc.addTrack(track, stream);
           if (track.kind === "video") this._videoSender = sender;
+          if (track.kind === "audio") this._audioSender = sender;
         } catch (err) {
           console.warn("[webrtc] attachLocalStream error:", err);
         }
@@ -295,6 +325,26 @@ export class WebRTCManager {
   }
 
   /**
+   * Replace the outgoing microphone track without renegotiation.
+   * @param {MediaStreamTrack|null} track
+   */
+  async setLocalAudioTrack(track) {
+    if (!this.pc) return;
+    const senders = this.pc.getSenders?.() || [];
+    const sender =
+      this._audioSender ||
+      senders.find((candidate) => candidate.track?.kind === "audio");
+    if (sender) {
+      await sender.replaceTrack(track);
+      this._audioSender = sender;
+    } else if (track) {
+      this._audioSender = this.localStream
+        ? this.pc.addTrack(track, this.localStream)
+        : this.pc.addTrack(track);
+    }
+  }
+
+  /**
    * Full close: data channel then peer connection, references dropped.
    */
   closePeerConnection() {
@@ -317,6 +367,7 @@ export class WebRTCManager {
     }
     this.remoteStream = new MediaStream();
     this._videoSender = null;
+    this._audioSender = null;
     if (this.remoteVideoEl) this.remoteVideoEl.srcObject = null;
     this._remoteDescSet = false;
     this._pendingCandidates = [];
@@ -424,24 +475,48 @@ export class WebRTCManager {
 
   /** @private Bind remote tracks into the remote <video> element. */
   _handleRemoteTrack(event) {
-    for (const track of event.streams[0]?.getTracks() || [event.track]) {
+    const incomingTracks = event.streams?.[0]?.getTracks() || (event.track ? [event.track] : []);
+    for (const track of incomingTracks) {
       if (!this.remoteStream.getTracks().includes(track)) {
         this.remoteStream.addTrack(track);
       }
     }
     if (this.remoteVideoEl) {
+      this.remoteVideoEl.playsInline = true;
+      this.remoteVideoEl.setAttribute?.("playsinline", "");
+      this.remoteVideoEl.muted = false;
       this.remoteVideoEl.srcObject = this.remoteStream;
       this.remoteVideoEl.play?.().catch(() => {
         /* autoplay guard */
       });
     }
+    this.onRemoteTrack?.(this.remoteStream, event.track || incomingTracks[0] || null);
   }
 
-  /** Re-bind the remote stream to a video element. */
+  /** Re-bind the remote stream to a video element (never muted). */
   bindRemoteVideo(el) {
     this.remoteVideoEl = el || null;
-    if (el && this.remoteStream.getTracks().length) {
-      el.srcObject = this.remoteStream;
+    if (el) {
+      el.playsInline = true;
+      el.setAttribute?.("playsinline", "");
+      el.muted = false;
+      if (this.remoteStream.getTracks().length) {
+        el.srcObject = this.remoteStream;
+        el.play?.().catch(() => {
+          /* autoplay guard */
+        });
+      }
+    }
+  }
+
+  /** Bind a local preview stream to a video element (always muted + playsinline). */
+  bindLocalVideo(el, stream = this.localStream) {
+    if (!el) return;
+    el.muted = true;
+    el.playsInline = true;
+    el.setAttribute?.("playsinline", "");
+    el.srcObject = stream || null;
+    if (stream) {
       el.play?.().catch(() => {
         /* autoplay guard */
       });
@@ -674,6 +749,42 @@ export class WebRTCManager {
       return true;
     }
 
+    if (packet.type === "call-invite") {
+      this.onCallInvite?.({
+        callType: packet.callType === "audio" ? "audio" : "video",
+        from: packet.sender || this.remotePeerId || "remote",
+        at: packet.at || Date.now(),
+      });
+      return true;
+    }
+
+    if (packet.type === "call-accept") {
+      this.onCallAccept?.({
+        callType: packet.callType === "audio" ? "audio" : "video",
+        from: packet.sender || this.remotePeerId || "remote",
+        at: packet.at || Date.now(),
+      });
+      return true;
+    }
+
+    if (packet.type === "call-decline") {
+      this.onCallDecline?.({
+        reason: packet.reason || "declined",
+        from: packet.sender || this.remotePeerId || "remote",
+        at: packet.at || Date.now(),
+      });
+      return true;
+    }
+
+    if (packet.type === "call-end") {
+      this.onCallEnd?.({
+        reason: packet.reason || "ended",
+        from: packet.sender || this.remotePeerId || "remote",
+        at: packet.at || Date.now(),
+      });
+      return true;
+    }
+
     if (packet.type === "chat" && !isEncrypted) return false;
 
     const entry = volatileBuffer.pushMessage({
@@ -807,6 +918,42 @@ export class WebRTCManager {
       this._heartbeatTimer = null;
     }
     this._pendingPings.clear();
+  }
+
+  sendCallInvite(callType = "video") {
+    return this.sendPacket({
+      type: "call-invite",
+      callType: callType === "audio" ? "audio" : "video",
+      sender: this.signaling?.peerId,
+      at: Date.now(),
+    });
+  }
+
+  sendCallAccept(callType = "video") {
+    return this.sendPacket({
+      type: "call-accept",
+      callType: callType === "audio" ? "audio" : "video",
+      sender: this.signaling?.peerId,
+      at: Date.now(),
+    });
+  }
+
+  sendCallDecline(reason = "declined") {
+    return this.sendPacket({
+      type: "call-decline",
+      reason,
+      sender: this.signaling?.peerId,
+      at: Date.now(),
+    });
+  }
+
+  sendCallEnd(reason = "ended") {
+    return this.sendPacket({
+      type: "call-end",
+      reason,
+      sender: this.signaling?.peerId,
+      at: Date.now(),
+    });
   }
 
   /**

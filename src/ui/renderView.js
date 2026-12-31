@@ -248,9 +248,10 @@ export class EphemeralChatView {
 
       const lockIcon = document.createElement("span");
       lockIcon.className = "chat-lock-indicator";
-      lockIcon.innerHTML = isPlaintext
-        ? '<span class="lock-warn" title="Unencrypted message">⚠️</span>'
-        : '<span class="lock-secure" title="End-to-End Encrypted (AES-256-GCM)">🔒</span>';
+      lockIcon.textContent = isPlaintext ? "⚠" : isSelf ? "✓🔒" : "🔒";
+      lockIcon.title = isPlaintext
+        ? "Unencrypted message"
+        : "End-to-End Encrypted (AES-256-GCM)";
 
       footer.append(timestamp, lockIcon);
       bubble.append(senderTag, content, footer);
@@ -270,6 +271,26 @@ export class EphemeralChatView {
   /** System notice routed strictly to telemetry. */
   system(text) {
     return this.append("", text, { kind: "sys" });
+  }
+
+  /** Centered subtle pill inside the chat timeline (e.g. "Peer joined", "Call ended"). */
+  pill(text) {
+    if (!this.logEl || !text) return null;
+    if (typeof document !== "undefined") {
+      document.getElementById?.("chatEmptyState")?.classList?.add("hidden");
+    }
+    const row = document.createElement("div");
+    row.className = "chat-sys-pill-row";
+    const pill = document.createElement("span");
+    pill.className = "chat-sys-pill";
+    pill.textContent = String(text);
+    row.appendChild(pill);
+    this.logEl.appendChild(row);
+    while (this.logEl.childElementCount > MAX_RENDERED_LINES) {
+      this.logEl.removeChild(this.logEl.firstChild);
+    }
+    this.logEl.scrollTop = this.logEl.scrollHeight;
+    return row;
   }
 
   /** Wipe telemetry log in DOM and in-memory ring. */
@@ -330,6 +351,13 @@ export function renderParticipantPresence(
       : isConnected
         ? "Securing"
         : "Waiting";
+  }
+  if (elements.peerStatusDot) {
+    elements.peerStatusDot.dataset.state = encrypted
+      ? "encrypted"
+      : isConnected
+        ? "connected"
+        : "idle";
   }
   if (elements.peerCard) elements.peerCard.dataset.connected = String(isConnected);
   if (elements.participantCount) {
@@ -898,4 +926,26 @@ export function bindMagicCards(root = typeof document !== "undefined" ? document
     root.removeEventListener("pointermove", onMove);
     root.removeEventListener("pointerout", onLeave);
   };
+}
+
+/**
+ * Show a transient, non-blocking toast notification.
+ * @param {HTMLElement|null} containerEl
+ * @param {string} message
+ * @param {"info"|"success"|"warn"|"error"} [type="info"]
+ * @param {number} [durationMs=3200]
+ */
+export function showToast(containerEl, message, type = "info", durationMs = 3200) {
+  if (!containerEl || !message) return;
+  const toast = document.createElement("div");
+  toast.className = `toast toast--${type} gs-blur-fade`;
+  toast.textContent = String(message);
+  containerEl.appendChild(toast);
+  while (containerEl.childElementCount > 3) {
+    containerEl.removeChild(containerEl.firstChild);
+  }
+  setTimeout(() => {
+    toast.classList.add("toast--leaving");
+    setTimeout(() => toast.remove(), 220);
+  }, durationMs);
 }

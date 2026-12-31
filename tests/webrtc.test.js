@@ -510,6 +510,46 @@ sessionCrypto.zeroize();
 senderCrypto.zeroize();
 cryptoPeer.zeroize();
 
+// call signaling & track binding
+let invitedCall = null;
+let acceptedCall = null;
+let declinedCall = null;
+let endedCall = null;
+managerB.onCallInvite = (info) => { invitedCall = info; };
+managerA.onCallAccept = (info) => { acceptedCall = info; };
+managerA.onCallDecline = (info) => { declinedCall = info; };
+managerB.onCallEnd = (info) => { endedCall = info; };
+
+managerA.dataChannel.readyState = "open";
+await managerA.sendCallInvite("video");
+await managerB._handlePacket(JSON.stringify(managerA.dataChannel.sent.at(-1)));
+check("call-invite routed to onCallInvite", invitedCall?.callType === "video");
+
+await managerB.sendCallAccept("video");
+await managerA._handlePacket(JSON.stringify(managerB.dataChannel.sent.at(-1)));
+check("call-accept routed to onCallAccept", acceptedCall?.callType === "video");
+
+await managerB.sendCallDecline("busy");
+await managerA._handlePacket(JSON.stringify(managerB.dataChannel.sent.at(-1)));
+check("call-decline routed to onCallDecline", declinedCall?.reason === "busy");
+
+await managerA.sendCallEnd("hangup");
+await managerB._handlePacket(JSON.stringify(managerA.dataChannel.sent.at(-1)));
+check("call-end routed to onCallEnd", endedCall?.reason === "hangup");
+
+const localPreviewEl = new FakeVideo();
+localPreviewEl.setAttribute = () => {};
+managerA.bindLocalVideo(localPreviewEl, localA);
+check(
+  "bindLocalVideo sets muted and playsInline",
+  localPreviewEl.muted === true && localPreviewEl.playsInline === true && localPreviewEl.srcObject === localA,
+);
+
+const newAudioTrack = new FakeTrack("audio");
+await managerA.setLocalAudioTrack(newAudioTrack);
+const audioSender = managerA.pc.getSenders().find((sender) => sender.track?.kind === "audio");
+check("setLocalAudioTrack replaces audio sender track", audioSender?.track === newAudioTrack);
+
 // channel closed -> sendPacket returns false
 managerA.dataChannel.close();
 check(
