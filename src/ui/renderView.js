@@ -949,3 +949,46 @@ export function showToast(containerEl, message, type = "info", durationMs = 3200
     setTimeout(() => toast.remove(), 220);
   }, durationMs);
 }
+
+/**
+ * Render the opt-in Online Radar peer list (excluding self).
+ * @param {HTMLElement|null} listEl
+ * @param {HTMLElement|null} emptyEl
+ * @param {Array<{peerId:string, displayName:string}>} peers
+ * @param {string} selfPeerId
+ * @param {(peer:{peerId:string, displayName:string}) => void} onConnect
+ */
+export function renderLobbyPeers(listEl, emptyEl, peers, selfPeerId, onConnect) {
+  if (!listEl) return;
+  const others = (Array.isArray(peers) ? peers : []).filter(
+    (p) => p && p.peerId && p.peerId !== selfPeerId,
+  );
+  listEl.replaceChildren();
+  if (emptyEl) emptyEl.classList.toggle("hidden", others.length > 0);
+
+  const fragment = document.createDocumentFragment();
+  for (const peer of others) {
+    const li = document.createElement("li");
+    li.className = "lobby-peer-row";
+
+    const info = document.createElement("div");
+    info.className = "lobby-peer-info";
+    const dot = document.createElement("span");
+    dot.className = "lobby-peer-dot";
+    dot.setAttribute("aria-hidden", "true");
+    const name = document.createElement("span");
+    name.className = "lobby-peer-name";
+    name.textContent = String(peer.displayName || "Ghost");
+    info.append(dot, name);
+
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "lobby-connect-btn";
+    btn.textContent = "Connect";
+    btn.addEventListener("click", () => onConnect?.(peer));
+
+    li.append(info, btn);
+    fragment.appendChild(li);
+  }
+  listEl.appendChild(fragment);
+}

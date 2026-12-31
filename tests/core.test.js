@@ -140,6 +140,49 @@ check(
     sig.roomToken === rotatedToken,
 );
 
+let lobbyPeers = null;
+let lobbyIncoming = null;
+let lobbyMatch = null;
+let lobbyDeclined = null;
+sig.onLobbyList = (peers) => { lobbyPeers = peers; };
+sig.onLobbyInviteIncoming = (inv) => { lobbyIncoming = inv; };
+sig.onLobbyMatch = (match) => { lobbyMatch = match; };
+sig.onLobbyInviteDeclined = (dec) => { lobbyDeclined = dec; };
+
+sig.joinLobby("  Anurag  ");
+check(
+  "joinLobby sends trimmed displayName and peerId",
+  sig._ws.lastSent?.type === "lobby-join" &&
+    sig._ws.lastSent.displayName === "Anurag" &&
+    sig._ws.lastSent.peerId === sig.peerId,
+);
+sig.sendLobbyInvite("peer-2");
+check(
+  "sendLobbyInvite serialises targetPeerId",
+  sig._ws.lastSent?.type === "lobby-invite" && sig._ws.lastSent.targetPeerId === "peer-2",
+);
+sig.sendLobbyInviteResponse({ fromPeerId: "peer-2", roomId: "ROOM1", token: "tok", accepted: true });
+check(
+  "sendLobbyInviteResponse serialises acceptance",
+  sig._ws.lastSent?.type === "lobby-invite-response" &&
+    sig._ws.lastSent.accepted === true &&
+    sig._ws.lastSent.roomId === "ROOM1",
+);
+sig.leaveLobby();
+check("leaveLobby sends lobby-leave", sig._ws.lastSent?.type === "lobby-leave");
+
+sig._handleMessage(JSON.stringify({ type: "lobby-list", peers: [{ peerId: "p2", displayName: "Sam" }] }));
+sig._handleMessage(JSON.stringify({ type: "lobby-invite-incoming", fromPeerId: "p2", fromName: "Sam", roomId: "R1", token: "T1" }));
+sig._handleMessage(JSON.stringify({ type: "lobby-match", roomId: "R1", token: "T1", role: "host" }));
+sig._handleMessage(JSON.stringify({ type: "lobby-invite-declined", targetPeerId: "p2", targetName: "Sam", roomId: "R1" }));
+check(
+  "lobby events routed to callbacks",
+  lobbyPeers?.length === 1 &&
+    lobbyIncoming?.fromName === "Sam" &&
+    lobbyMatch?.role === "host" &&
+    lobbyDeclined?.targetName === "Sam",
+);
+
 // queueing while down
 sig.disconnect();
 check("intentional close -> no reconnect", reconnects === 0);

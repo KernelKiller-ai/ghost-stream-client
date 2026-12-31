@@ -40,6 +40,7 @@ import {
   QrAnswerScannerView,
   bindMagicCards,
   showToast,
+  renderLobbyPeers,
 } from "./ui/renderView.js";
 import { renderQrCode } from "./ui/qrEncoder.js";
 
@@ -63,6 +64,17 @@ const els = {
   btnJoinRoom: $("btnJoinRoom"),
   lobbyCreateBtn: $("lobbyCreateBtn"),
   lobbyJoinBtn: $("lobbyJoinBtn"),
+  lobbyNameInput: $("lobbyNameInput"),
+  btnLobbyToggle: $("btnLobbyToggle"),
+  lobbyRadarListWrap: $("lobbyRadarListWrap"),
+  lobbyPeersList: $("lobbyPeersList"),
+  lobbyEmptyState: $("lobbyEmptyState"),
+  lobbyInviteModal: $("lobbyInviteModal"),
+  lobbyInviteAvatar: $("lobbyInviteAvatar"),
+  lobbyInviteName: $("lobbyInviteName"),
+  lobbyInviteCountdown: $("lobbyInviteCountdown"),
+  btnAcceptLobbyInvite: $("btnAcceptLobbyInvite"),
+  btnDeclineLobbyInvite: $("btnDeclineLobbyInvite"),
   btnVideoCall: $("btnVideoCall"),
   btnAudioCall: $("btnAudioCall"),
   btnMoreMenu: $("btnMoreMenu"),
@@ -374,6 +386,10 @@ let callState = "idle"; // "idle" | "outgoing" | "incoming" | "active"
 let activeCallType = "video";
 let callStartedAt = 0;
 let callTimerInterval = null;
+let lobbyOnline = false;
+let pendingLobbyInvite = null;
+let lobbyInviteTimer = null;
+let lobbyInviteExpiresAt = 0;
 
 function toggleAutoClear(value) {
   AUTO_CLEAR_PEERS = typeof value === "boolean" ? value : !AUTO_CLEAR_PEERS;
@@ -707,6 +723,7 @@ async function handleJoinRoom(inputInvite, inputToken) {
 
 async function handleLeaveRoom() {
   toggleMoreMenu(false);
+  resetLobbyRadar();
   if (callState !== "idle") await endCall(false);
   if (signaling.room) signaling.leaveRoom();
   signaling.disconnect();
@@ -1285,6 +1302,7 @@ function executePanic(isRemote = false) {
 
   chat.system(isRemote ? "REMOTE HOST OVERRIDE — SESSION OBLITERATED" : "PANIC — DESTROYING SESSION");
   toggleMoreMenu(false);
+  resetLobbyRadar();
   toggleTelemetry(false);
   clearInviteState();
   clearKnockRequest();
@@ -1511,6 +1529,167 @@ els.btnAcceptCall?.addEventListener("click", () => {
 
 els.btnDeclineCall?.addEventListener("click", () => {
   void declineIncomingCall();
+});
+
+/* ============================================================
+ * ONLINE RADAR (TEMPORARY NICKNAME LOBBY)
+ * ============================================================ */
+
+function setLobbyRadarUi(online) {
+  lobbyOnline = Boolean(online);
+  if (els.btnLobbyToggle) {
+    els.btnLobbyToggle.setAttribute("aria-pressed", String(lobbyOnline));
+    els.btnLobbyToggle.dataset.active = String(lobbyOnline);
+    els.btnLobbyToggle.textContent = lobbyOnline
+      ? "Online in Radar (Go Offline)"
+      : "Go Online (Show in Radar)";
+  }
+  els.lobbyRadarListWrap?.classList.toggle("hidden", !lobbyOnline);
+  if (!lobbyOnline) {
+    els.lobbyPeersList?.replaceChildren();
+    els.lobbyEmptyState?.classList.remove("hidden");
+  }
+}
+
+function clearLobbyInviteModal() {
+  if (lobbyInviteTimer !== null) {
+    clearInterval(lobbyInviteTimer);
+    lobbyInviteTimer = null;
+  }
+  lobbyInviteExpiresAt = 0;
+  pendingLobbyInvite = null;
+  els.lobbyInviteModal?.classList.add("hidden");
+  els.lobbyInviteModal?.setAttribute("aria-hidden", "true");
+}
+
+function resetLobbyRadar() {
+  clearLobbyInviteModal();
+  if (lobbyOnline) {
+    signaling.leaveLobby();
+  }
+  setLobbyRadarUi(false);
+}
+
+async function toggleLobbyOnline() {
+  if (lobbyOnline) {
+    signaling.leaveLobby();
+    setLobbyRadarUi(false);
+    if (!signaling.room) signaling.disconnect();
+    showToast(els.toastContainer, "Removed from Online Radar");
+    return;
+  }
+  try {
+    if (!signaling.isConnected) {
+      await signaling.connect();
+    }
+    const displayName = els.lobbyNameInput?.value || "";
+    signaling.joinLobby(displayName);
+    setLobbyRadarUi(true);
+    showToast(els.toastContainer, "You are visible in Online Radar");
+  } catch (err) {
+    setLobbyRadarUi(false);
+    showToast(els.toastContainer, `Radar unavailable: ${err.message}`, "error");
+  }
+}
+
+function respondToLobbyInvite(accepted) {
+  if (!pendingLobbyInvite) return;
+  const invite = pendingLobbyInvite;
+  clearLobbyInviteModal();
+  signaling.sendLobbyInviteResponse({
+    fromPeerId: invite.fromPeerId,
+    roomId: invite.roomId,
+    token: invite.token,
+    accepted: Boolean(accepted),
+  });
+}
+
+signaling.onLobbyList = (peers) => {
+  if (!lobbyOnline) return;
+  renderLobbyPeers(
+    els.lobbyPeersList,
+    els.lobbyEmptyState,
+    peers,
+    signaling.peerId,
+    (peer) => {
+      if (signaling.sendLobbyInvite(peer.peerId)) {
+        showToast(els.toastContainer, `Chat request sent to ${peer.displayName}`);
+      } else {
+        showToast(els.toastContainer, "Could not send chat request", "warn");
+      }
+    },
+  );
+};
+
+signaling.onLobbyInviteIncoming = (invite) => {
+  if (!invite?.roomId || !invite?.token || roomCode) return;
+  pendingLobbyInvite = invite;
+  const name = invite.fromName || "Peer";
+  if (els.lobbyInviteName) els.lobbyInviteName.textContent = name;
+  if (els.lobbyInviteAvatar) {
+    els.lobbyInviteAvatar.textContent = name.slice(0, 1).toUpperCase() || "G";
+  }
+  lobbyInviteExpiresAt = Date.now() + 30_000;
+  const updateCountdown = () => {
+    const secs = Math.max(0, Math.ceil((lobbyInviteExpiresAt - Date.now()) / 1000));
+    if (els.lobbyInviteCountdown) els.lobbyInviteCountdown.textContent = `${secs}s`;
+    if (secs <= 0) respondToLobbyInvite(false);
+  };
+  updateCountdown();
+  if (lobbyInviteTimer !== null) clearInterval(lobbyInviteTimer);
+  lobbyInviteTimer = setInterval(updateCountdown, 500);
+  els.lobbyInviteModal?.classList.remove("hidden");
+  els.lobbyInviteModal?.setAttribute("aria-hidden", "false");
+};
+
+signaling.onLobbyInviteDeclined = ({ targetName }) => {
+  showToast(els.toastContainer, `${targetName || "Peer"} declined your chat request`, "warn");
+};
+
+signaling.onLobbyMatch = async ({ roomId, token, role }) => {
+  if (!roomId || !token) return;
+  resetLobbyRadar();
+  const isHost = role === "host";
+  roomCode = roomId;
+  roomToken = token;
+  roomIsHost = isHost;
+  hostJoined = false;
+  if (isHost && !AUTO_CLEAR_PEERS) toggleAutoClear(true);
+  document.body.classList.add("in-room");
+  updateParticipantPresence(false);
+  renderRoomCode(els.roomCode, roomId);
+  setStatus("CONNECTING...", "pending");
+  showToast(els.toastContainer, "Match found — opening encrypted chat");
+
+  const startJoin = async () => {
+    try {
+      await connectAndArm(roomId, { token, isHost });
+      rtc.createPeerConnection(media.stream, { initiator: isHost });
+      startNativeProximityScan();
+      setChatControlsEnabled(false);
+    } catch (err) {
+      document.body.classList.remove("in-room");
+      showToast(els.toastContainer, `Match connection failed: ${err.message}`, "error");
+    }
+  };
+
+  if (isHost) {
+    await startJoin();
+  } else {
+    setTimeout(() => void startJoin(), 150);
+  }
+};
+
+els.btnLobbyToggle?.addEventListener("click", () => {
+  void toggleLobbyOnline();
+});
+
+els.btnAcceptLobbyInvite?.addEventListener("click", () => {
+  respondToLobbyInvite(true);
+});
+
+els.btnDeclineLobbyInvite?.addEventListener("click", () => {
+  respondToLobbyInvite(false);
 });
 
 els.btnQr.addEventListener("click", () => {

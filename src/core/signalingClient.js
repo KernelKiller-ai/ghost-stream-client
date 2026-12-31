@@ -107,6 +107,10 @@ const OUT_TYPES = new Set([
   "knock-approved",
   "knock-rejected",
   "rotate-room-token",
+  "lobby-join",
+  "lobby-leave",
+  "lobby-invite",
+  "lobby-invite-response",
 ]);
 
 export class SignalingClient {
@@ -147,6 +151,10 @@ export class SignalingClient {
     this.onKnockExpired = null; // ({ peerId, reason }) => void
     this.onConnectionRejected = null; // ({ message, reason }) => void
     this.onRoomTokenRotated = null; // () => void
+    this.onLobbyList = null; // (peers) => void
+    this.onLobbyInviteIncoming = null; // ({ fromPeerId, fromName, roomId, token }) => void
+    this.onLobbyMatch = null; // ({ roomId, token, role }) => void
+    this.onLobbyInviteDeclined = null; // ({ targetPeerId, targetName, roomId }) => void
     this.onOffer = null; // (fromPeerId, sdp) => void
     this.onAnswer = null; // (fromPeerId, sdp) => void
     this.onIceCandidate = null; // (fromPeerId, candidate) => void
@@ -326,6 +334,35 @@ export class SignalingClient {
     return sent;
   }
 
+  joinLobby(displayName = "") {
+    return this.send({
+      type: "lobby-join",
+      displayName: String(displayName || "").trim().slice(0, 24),
+      peerId: this.peerId,
+    });
+  }
+
+  leaveLobby() {
+    if (!this.isConnected) return false;
+    return this.send({ type: "lobby-leave" });
+  }
+
+  sendLobbyInvite(targetPeerId) {
+    if (!this.isConnected || !targetPeerId) return false;
+    return this.send({ type: "lobby-invite", targetPeerId });
+  }
+
+  sendLobbyInviteResponse({ fromPeerId, roomId, token, accepted }) {
+    if (!this.isConnected) return false;
+    return this.send({
+      type: "lobby-invite-response",
+      fromPeerId,
+      roomId,
+      token,
+      accepted: Boolean(accepted),
+    });
+  }
+
   /** Send our SDP offer to a specific peer. */
   sendOffer(to, sdp) {
     return this.send({ type: "sdp-offer", to, sdp });
@@ -416,6 +453,31 @@ export class SignalingClient {
         break;
       case "room-token-rotated":
         this.onRoomTokenRotated?.();
+        break;
+      case "lobby-list":
+        this.onLobbyList?.(msg.peers ?? []);
+        break;
+      case "lobby-invite-incoming":
+        this.onLobbyInviteIncoming?.({
+          fromPeerId: msg.fromPeerId,
+          fromName: msg.fromName,
+          roomId: msg.roomId,
+          token: msg.token,
+        });
+        break;
+      case "lobby-match":
+        this.onLobbyMatch?.({
+          roomId: msg.roomId,
+          token: msg.token,
+          role: msg.role,
+        });
+        break;
+      case "lobby-invite-declined":
+        this.onLobbyInviteDeclined?.({
+          targetPeerId: msg.targetPeerId,
+          targetName: msg.targetName,
+          roomId: msg.roomId,
+        });
         break;
       case "sdp-offer":
         this.onOffer?.(msg.from, msg.sdp);

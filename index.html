@@ -259,6 +259,44 @@
               <button class="button authorize-button gs-shimmer-btn" id="lobbyCreateBtn" type="button">New room</button>
               <button class="button button-subtle" id="lobbyJoinBtn" type="button">Join with code</button>
             </div>
+
+            <div class="online-radar-panel lobby-only" id="onlineRadarPanel">
+              <div class="online-radar-head">
+                <span class="online-radar-title">Online Radar</span>
+                <span class="online-radar-badge">Opt-in · RAM-only</span>
+              </div>
+              <div class="online-radar-controls">
+                <input
+                  class="online-radar-input"
+                  id="lobbyNameInput"
+                  name="throwaway-nickname"
+                  type="text"
+                  maxlength="24"
+                  autocomplete="off"
+                  autocorrect="off"
+                  autocapitalize="off"
+                  spellcheck="false"
+                  placeholder="Display name (e.g. Anurag)"
+                  aria-label="Temporary display name"
+                />
+                <button
+                  class="online-radar-toggle"
+                  id="btnLobbyToggle"
+                  type="button"
+                  aria-pressed="false"
+                  data-active="false"
+                >
+                  Go Online (Show in Radar)
+                </button>
+              </div>
+              <div class="online-radar-list-wrap hidden" id="lobbyRadarListWrap">
+                <ul class="lobby-peers-list" id="lobbyPeersList" aria-live="polite"></ul>
+                <p class="lobby-empty-state" id="lobbyEmptyState">
+                  No one else is online right now — share a room link or wait here
+                </p>
+              </div>
+            </div>
+
             <ol class="chat-empty-steps">
               <li>Create a room or join with a 6-character code</li>
               <li>Share the invite link or 60s QR code with your peer</li>
@@ -392,6 +430,32 @@
             <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.127.96.361 1.903.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0 1 22 16.92z"></path>
           </svg>
         </button>
+      </div>
+    </div>
+
+    <!-- INCOMING LOBBY CHAT REQUEST OVERLAY -->
+    <div class="incoming-call-overlay hidden" id="lobbyInviteModal" role="alertdialog" aria-modal="true" aria-labelledby="lobbyInviteTitle" aria-hidden="true">
+      <div class="incoming-call-card glass-panel gs-blur-fade">
+        <div class="incoming-call-pulse">
+          <div class="call-audio-avatar" id="lobbyInviteAvatar">G</div>
+        </div>
+        <span class="eyebrow">Online Radar Request</span>
+        <h2 id="lobbyInviteTitle"><span id="lobbyInviteName">Peer</span> wants to chat</h2>
+        <p class="incoming-call-sub">Encrypted P2P room · Auto-declines in <span id="lobbyInviteCountdown">30s</span></p>
+        <div class="incoming-call-actions">
+          <button class="incoming-btn incoming-btn--decline" id="btnDeclineLobbyInvite" type="button" aria-label="Decline chat request">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M18 6 6 18M6 6l12 12"></path>
+            </svg>
+            <span>Decline</span>
+          </button>
+          <button class="incoming-btn incoming-btn--accept gs-shimmer-btn" id="btnAcceptLobbyInvite" type="button" aria-label="Accept chat request">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M20 6 9 17l-5-5"></path>
+            </svg>
+            <span>Accept</span>
+          </button>
+        </div>
       </div>
     </div>
 
